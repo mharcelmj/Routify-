@@ -1,0 +1,725 @@
+{
+  "info": {
+    "_postman_id": "a7d9b4e1-84c3-4e92-b1a0-721f4390a130",
+    "name": "Routify — Davao-Mati Bus Tracking & Dispatch API (ITPE 130)",
+    "description": "Complete REST API collection for the Davao-Mati Bus Tracking and Dispatch Management System (PHP 8.1+ + Supabase PostgreSQL + Supabase Realtime).\n\nHow to use:\n1. Set {{baseUrl}} (default: http://localhost/davao-mati-bus-tracking/public/api/v1).\n2. Run 'Auth -> Login' first; the Test script automatically saves {{csrfToken}} and Postman stores the PHP session cookie.\n3. All write requests automatically include X-CSRF-Token: {{csrfToken}}.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost/davao-mati-bus-tracking/public/api/v1" },
+    { "key": "csrfToken", "value": "" },
+    { "key": "operatingDate", "value": "2026-12-13" },
+    { "key": "busId", "value": "" },
+    { "key": "driverId", "value": "" },
+    { "key": "terminalId", "value": "" },
+    { "key": "routeId", "value": "" },
+    { "key": "segmentId", "value": "" },
+    { "key": "timekeeperId", "value": "" },
+    { "key": "dispatchId", "value": "" },
+    { "key": "tripId", "value": "" },
+    { "key": "tripCode", "value": "" },
+    { "key": "trackingUpdateId", "value": "" },
+    { "key": "correctionRequestId", "value": "" },
+    { "key": "delayReportId", "value": "" },
+    { "key": "announcementId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Health & Authentication",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        },
+        {
+          "name": "Health Check (with DB Ping)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health?db=1"
+          }
+        },
+        {
+          "name": "Login (Admin or Timekeeper)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.data && json.data.csrf_token) {",
+                  "    pm.collectionVariables.set('csrfToken', json.data.csrf_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identifier\": \"admin\",\n  \"password\": \"YourAdminPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/auth/me)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json && json.data && json.data.csrf_token) {",
+                  "    pm.collectionVariables.set('csrfToken', json.data.csrf_token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me"
+          }
+        },
+        {
+          "name": "Get CSRF Token",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/csrf"
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"OldPassword123!\",\n  \"new_password\": \"NewStrongPassword123!\",\n  \"confirm_password\": \"NewStrongPassword123!\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/change-password"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Public / Commuter (Read-Only, No Login)",
+      "item": [
+        {
+          "name": "Get Public Realtime Config",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/public/config"
+          }
+        },
+        {
+          "name": "List Active Routes & Checkpoints",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/public/routes"
+          }
+        },
+        {
+          "name": "List Live Public Trips",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/public/trips?operating_date={{operatingDate}}"
+          }
+        },
+        {
+          "name": "Get Public Trip Details (by Code or UUID)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/public/trips/{{tripCode}}"
+          }
+        },
+        {
+          "name": "List Published Public Announcements",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/public/announcements"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Admin — Fleet, Network & Timekeepers",
+      "item": [
+        {
+          "name": "List Buses",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/buses" }
+        },
+        {
+          "name": "Create Bus",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('busId', j.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bus_number\": \"DM-101\",\n  \"plate_number\": \"LAD-4501\",\n  \"bus_type\": \"ac\",\n  \"seat_capacity\": 45,\n  \"status\": \"active\",\n  \"notes\": \"Primary Mati-Davao express unit\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/buses"
+          }
+        },
+        {
+          "name": "Update Bus Status",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"active\"\n}" },
+            "url": "{{baseUrl}}/admin/buses/{{busId}}/status"
+          }
+        },
+        {
+          "name": "List Drivers",
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/drivers" }
+        },
+        {
+          "name": "Create Driver",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('driverId', j.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Juan Dela Cruz\",\n  \"license_number\": \"L02-18-004512\",\n  \"contact_number\": \"09171234567\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/drivers"
+          }
+        },
+        {
+          "name": "List Terminals (Checkpoints)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const mati = (j?.data || []).find(t => t.code === 'MATI');",
+                  "if (mati) pm.collectionVariables.set('terminalId', mati.id);"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/terminals" }
+        },
+        {
+          "name": "List Routes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "const r = (j?.data || []).find(x => x.route_code === 'MATI-DAVAO');",
+                  "if (r) pm.collectionVariables.set('routeId', r.id);"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/routes" }
+        },
+        {
+          "name": "Get Route Details (Stops & Segments)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.segments?.[0]?.id) pm.collectionVariables.set('segmentId', j.data.segments[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/admin/routes/{{routeId}}" }
+        },
+        {
+          "name": "Configure Route Segment ETA Durations",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"segments\": [\n    { \"segment_order\": 1, \"estimated_duration_minutes\": 25 },\n    { \"segment_order\": 2, \"estimated_duration_minutes\": 20 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/admin/routes/{{routeId}}/segments"
+          }
+        },
+        {
+          "name": "Create Timekeeper (with 1-to-1 Terminal Assignment)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('timekeeperId', j.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Mati Checkpoint Timekeeper\",\n  \"username\": \"tk_mati\",\n  \"email\": \"tk_mati@routify.local\",\n  \"password\": \"TempPass123!\",\n  \"terminal_id\": \"{{terminalId}}\",\n  \"must_change_password\": true\n}"
+            },
+            "url": "{{baseUrl}}/admin/timekeepers"
+          }
+        },
+        {
+          "name": "Assign / Reassign Timekeeper Terminal",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"terminal_id\": \"{{terminalId}}\"\n}" },
+            "url": "{{baseUrl}}/admin/timekeepers/{{timekeeperId}}/assignment"
+          }
+        },
+        {
+          "name": "Unassign Timekeeper Terminal",
+          "request": {
+            "method": "DELETE",
+            "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
+            "url": "{{baseUrl}}/admin/timekeepers/{{timekeeperId}}/assignment"
+          }
+        },
+        {
+          "name": "Reset Timekeeper Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"new_password\": \"ResetPass123!\",\n  \"must_change_password\": true\n}"
+            },
+            "url": "{{baseUrl}}/admin/timekeepers/{{timekeeperId}}/reset-password"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Admin — Daily Dispatches & Trip Scheduling",
+      "item": [
+        {
+          "name": "Create Daily Bus Dispatch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('dispatchId', j.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bus_id\": \"{{busId}}\",\n  \"operating_date\": \"{{operatingDate}}\",\n  \"default_driver_id\": \"{{driverId}}\",\n  \"remarks\": \"Regular morning dispatch\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/dispatches"
+          }
+        },
+        {
+          "name": "List Daily Dispatches",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/dispatches?operating_date={{operatingDate}}"
+          }
+        },
+        {
+          "name": "Schedule Trip",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('tripId', j.data.id);",
+                  "if (j?.data?.trip_code) pm.collectionVariables.set('tripCode', j.data.trip_code);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"daily_dispatch_id\": \"{{dispatchId}}\",\n  \"route_id\": \"{{routeId}}\",\n  \"scheduled_departure\": \"{{operatingDate}}T08:00:00+08:00\",\n  \"primary_driver_id\": \"{{driverId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/trips"
+          }
+        },
+        {
+          "name": "List Trips",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/trips?operating_date={{operatingDate}}"
+          }
+        },
+        {
+          "name": "Update Trip Drivers",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"primary_driver_id\": \"{{driverId}}\",\n  \"relief_driver_ids\": []\n}"
+            },
+            "url": "{{baseUrl}}/admin/trips/{{tripId}}/personnel"
+          }
+        },
+        {
+          "name": "Cancel Trip",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cancellation_reason\": \"Preventive mechanical inspection required prior to departure\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/trips/{{tripId}}/cancel"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Staff — Checkpoint Tracking (State + Observer)",
+      "item": [
+        {
+          "name": "Get Terminal Queue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tracking/queue?operating_date={{operatingDate}}&terminal_id={{terminalId}}"
+          }
+        },
+        {
+          "name": "Get Trip Checkpoint Timeline",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tracking/trips/{{tripId}}"
+          }
+        },
+        {
+          "name": "Log Origin Departure (Scheduled -> Departed)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.tracking_update?.id) pm.collectionVariables.set('trackingUpdateId', j.data.tracking_update.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"event_type\": \"departure\",\n  \"is_delayed_submission\": false\n}"
+            },
+            "url": "{{baseUrl}}/tracking/trips/{{tripId}}/updates"
+          }
+        },
+        {
+          "name": "Log Delayed Checkpoint Submission",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"event_type\": \"arrival\",\n  \"event_time\": \"{{operatingDate}}T09:15:00+08:00\",\n  \"is_delayed_submission\": true,\n  \"delay_reason\": \"Temporary mobile signal loss at checkpoint\"\n}"
+            },
+            "url": "{{baseUrl}}/tracking/trips/{{tripId}}/updates"
+          }
+        },
+        {
+          "name": "Admin — List Delayed Submissions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/tracking/delayed-submissions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Delays & Corrections (Append-Only Revisions)",
+      "item": [
+        {
+          "name": "Report Trip Delay (-> Delayed State)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.delay_report?.id) pm.collectionVariables.set('delayReportId', j.data.delay_report.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"estimated_delay_minutes\": 20,\n  \"reason\": \"Roadwork traffic congestion along highway\"\n}"
+            },
+            "url": "{{baseUrl}}/tracking/trips/{{tripId}}/delays"
+          }
+        },
+        {
+          "name": "Resolve Trip Delay (Restores Operational State)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
+            "url": "{{baseUrl}}/tracking/delays/{{delayReportId}}/resolve"
+          }
+        },
+        {
+          "name": "Submit Timestamp Correction Request",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('correctionRequestId', j.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"requested_event_time\": \"{{operatingDate}}T08:05:00+08:00\",\n  \"reason\": \"Bus exited bay 5 minutes later due to baggage loading\"\n}"
+            },
+            "url": "{{baseUrl}}/tracking/updates/{{trackingUpdateId}}/correction-requests"
+          }
+        },
+        {
+          "name": "Admin — Approve Correction Request (Appends Revision)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"review_notes\": \"Verified against terminal logbook\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/correction-requests/{{correctionRequestId}}/approve"
+          }
+        },
+        {
+          "name": "Admin — Direct Audited Correction",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"corrected_event_time\": \"{{operatingDate}}T08:06:00+08:00\",\n  \"correction_reason\": \"Corrected per dispatch supervisor verification\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/tracking/updates/{{trackingUpdateId}}/correct"
+          }
+        },
+        {
+          "name": "Get Append-Only Revision History",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tracking/updates/{{trackingUpdateId}}/revisions"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Admin — Announcements, Dashboard & Reports",
+      "item": [
+        {
+          "name": "Create Announcement",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const j = pm.response.json();",
+                  "if (j?.data?.id) pm.collectionVariables.set('announcementId', j.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Weather Advisory Along Maco–Tagum\",\n  \"content\": \"Passengers are advised of slight delays due to heavy rainfall along Maco and Tagum checkpoints.\",\n  \"category\": \"service_advisory\",\n  \"status\": \"published\",\n  \"route_id\": \"{{routeId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/admin/announcements"
+          }
+        },
+        {
+          "name": "Archive Announcement",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"archived\"\n}" },
+            "url": "{{baseUrl}}/admin/announcements/{{announcementId}}/status"
+          }
+        },
+        {
+          "name": "Admin Dashboard KPIs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/dashboard?operating_date={{operatingDate}}"
+          }
+        },
+        {
+          "name": "Daily Operations Report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/reports/daily-operations?date_from={{operatingDate}}&date_to={{operatingDate}}"
+          }
+        },
+        {
+          "name": "Delay Analysis Report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/reports/delays?date_from={{operatingDate}}&date_to={{operatingDate}}"
+          }
+        },
+        {
+          "name": "Terminal Activity & Staffing Report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/reports/terminals?operating_date={{operatingDate}}"
+          }
+        },
+        {
+          "name": "System Activity Audit Logs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/activity-logs?per_page=30"
+          }
+        }
+      ]
+    }
+  ]
+}
