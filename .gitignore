@@ -1,0 +1,20 @@
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Logs & temporary files
+*.log
+storage/logs/*
+tmp/
+
+# Optional vendor / node artifacts (project is zero-dependency PHP)
+vendor/
+node_modules/

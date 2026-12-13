@@ -1,0 +1,79 @@
+/**
+ * Staff Login Page Controller (Admin & Timekeeper)
+ */
+
+import {
+    apiRequest,
+    fetchCurrentUser,
+    formatErrorDetails,
+    setCsrfToken,
+} from './api.js';
+
+const form = document.getElementById('login-form');
+const identifierInput = document.getElementById('identifier');
+const passwordInput = document.getElementById('password');
+const toggleBtn = document.getElementById('btn-toggle-pw');
+const submitBtn = document.getElementById('btn-login');
+const errorBox = document.getElementById('login-error');
+
+function redirectForRole(role) {
+    if (role === 'admin') {
+        window.location.href = 'admin.html';
+    } else if (role === 'timekeeper') {
+        window.location.href = 'timekeeper.html';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    // Auto-redirect if already signed in
+    try {
+        const user = await fetchCurrentUser();
+        if (user?.role) {
+            redirectForRole(user.role);
+            return;
+        }
+    } catch {
+        // Not authenticated; remain on login page
+    }
+
+    toggleBtn.addEventListener('click', () => {
+        const isPassword = passwordInput.type === 'password';
+        passwordInput.type = isPassword ? 'text' : 'password';
+        toggleBtn.innerHTML = isPassword ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorBox.classList.add('d-none');
+
+        const identifier = identifierInput.value.trim();
+        const password = passwordInput.value;
+
+        if (!identifier || !password) {
+            errorBox.textContent = 'Please enter both username/email and password.';
+            errorBox.classList.remove('d-none');
+            return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Signing in...';
+
+        try {
+            const res = await apiRequest('/auth/login', {
+                method: 'POST',
+                body: { identifier, password },
+            });
+
+            if (res?.data?.csrf_token) {
+                setCsrfToken(res.data.csrf_token);
+            }
+
+            redirectForRole(res?.data?.user?.role);
+        } catch (err) {
+            errorBox.textContent = formatErrorDetails(err);
+            errorBox.classList.remove('d-none');
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i>Sign In';
+        }
+    });
+});

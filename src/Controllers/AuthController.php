@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use App\Auth\AuthContext;
+use App\Auth\SessionManager;
+use App\Core\Request;
+use App\Core\Response;
+use App\Core\Validator;
+use App\Services\AuthService;
+
+/**
+ * REST endpoints for Admin & Timekeeper authentication and session lifecycle.
+ */
+final class AuthController
+{
+    public function __construct(private readonly AuthService $authService)
+    {
+    }
+
+    public function login(Request $request): void
+    {
+        $body = $request->getBody();
+        $v = new Validator();
+
+        // Accept either "identifier" or "username" or "email" for Postman/frontend ergonomics
+        $identifierField = array_key_exists('identifier', $body)
+            ? 'identifier'
+            : (array_key_exists('username', $body) ? 'username' : 'email');
+
+        $identifier = $v->requiredString($body, $identifierField, 3, 255);
+        $password = $v->requiredPassword($body, 'password', 1, 128);
+        $v->throwIfFailed();
+
+        $result = $this->authService->login($identifier, $password, $request->getIpAddress());
+
+        Response::ok($result, 'Signed in successfully.');
+    }
+
+    public function logout(Request $request): void
+    {
+        $this->authService->logout($request->getIpAddress());
+        Response::ok(null, 'Signed out successfully.');
+    }
+
+    public function me(Request $request): void
+    {
+        $user = AuthContext::requireCurrent();
+
+        Response::ok([
+            'user' => $user->toArray(),
+            'csrf_token' => SessionManager::getCsrfToken(),
+            'session' => SessionManager::getSessionMeta(),
+        ], 'Authenticated session active.');
+    }
+
+    public function csrf(Request $request): void
+    {
+        Response::ok([
+            'csrf_token' => SessionManager::getCsrfToken(),
+            'authenticated' => SessionManager::isAuthenticated(),
+        ], 'CSRF token issued.');
+    }
+
+    public function changePassword(Request $request): void
+    {
+        $actor = AuthContext::requireCurrent();
+        $body = $request->getBody();
+        $v = new Validator();
+
+        $currentPassword = $v->requiredPassword($body, 'current_password', 1, 128);
+        $newPassword = $v->requiredPassword($body, 'new_password', 8, 128);
+        $confirmPassword = $body['confirm_password'] ?? null;
+
+        if ($confirmPassword !== null && (!is_string($confirmPassword) || !hash_equals($newPassword, $confirmPassword))) {
+            $v->addError('confirm_password', 'The confirm_password field must match new_password.');
+        }
+
+        $v->throwIfFailed();
+
+        $result = $this->authService->changePassword(
+            $actor,
+            $currentPassword,
+            $newPassword,
+            $request->getIpAddress()
+        );
+
+        Response::ok($result, 'Password updated successfully.');
+    }
+}

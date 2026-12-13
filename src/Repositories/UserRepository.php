@@ -1,0 +1,381 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Repositories;
+
+use App\Core\PgHelper;
+use PDO;
+
+/**
+ * Data access layer for public.users (Admin and Timekeeper accounts).
+ */
+final class UserRepository
+{
+    public function __construct(private readonly PDO $db)
+    {
+    }
+
+    /**
+     * Finds a user by UUID with active terminal assignment metadata.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findById(string $id, bool $includePasswordHash = false): ?array
+    {
+        $sql = <<<'SQL'
+            SELECT
+                u.id,
+                u.full_name,
+                u.username,
+                u.email,
+                u.password_hash,
+                u.role,
+                u.is_active,
+                u.must_change_password,
+                u.last_login_at,
+                u.created_at,
+                u.updated_at,
+                ta.id AS assignment_id,
+                ta.assigned_at AS terminal_assigned_at,
+                t.id AS assigned_terminal_id,
+                t.code AS assigned_terminal_code,
+                t.name AS assigned_terminal_name,
+                t.location AS assigned_terminal_location
+            FROM public.users u
+            LEFT JOIN public.timekeeper_assignments ta
+                ON ta.user_id = u.id AND ta.is_active = true
+            LEFT JOIN public.terminals t
+                ON t.id = ta.terminal_id
+            WHERE u.id = :id
+            LIMIT 1
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return $this->hydrateUser($row, $includePasswordHash);
+    }
+
+    /**
+     * Finds a user by case-insensitive username or email (includes password_hash for login).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByLoginIdentifier(string $identifier): ?array
+    {
+        $sql = <<<'SQL'
+            SELECT
+                u.id,
+                u.full_name,
+                u.username,
+                u.email,
+                u.password_hash,
+                u.role,
+                u.is_active,
+                u.must_change_password,
+                u.last_login_at,
+                u.created_at,
+                u.updated_at,
+                ta.id AS assignment_id,
+                ta.assigned_at AS terminal_assigned_at,
+                t.id AS assigned_terminal_id,
+                t.code AS assigned_terminal_code,
+                t.name AS assigned_terminal_name,
+                t.location AS assigned_terminal_location
+            FROM public.users u
+            LEFT JOIN public.timekeeper_assignments ta
+                ON ta.user_id = u.id AND ta.is_active = true
+            LEFT JOIN public.terminals t
+                ON t.id = ta.terminal_id
+            WHERE LOWER(TRIM(u.username)) = LOWER(TRIM(:identifier_u))
+               OR LOWER(TRIM(u.email)) = LOWER(TRIM(:identifier_e))
+            LIMIT 1
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':identifier_u' => $identifier,
+            ':identifier_e' => $identifier,
+        ]);
+        $row = $stmt->fetch();
+
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return $this->hydrateUser($row, true);
+    }
+
+    /**
+     * Creates a new user account (admin or timekeeper).
+     *
+     * @param array{
+     *     full_name: string,
+     *     username: string,
+     *     email: string,
+     *     password_hash: string,
+     *     role: string,
+     *     is_active?: bool,
+     *     must_change_password?: bool
+     * } $data
+     * @return array<string, mixed>
+     */
+    public function create(array $data): array
+    {
+        $sql = <<<'SQL'
+            INSERT INTO public.users (
+                full_name,
+                username,
+                email,
+                password_hash,
+                role,
+                is_active,
+                must_change_password
+            )
+            VALUES (
+                :full_name,
+                :username,
+                :email,
+                :password_hash,
+                :role,
+                :is_active,
+                :must_change_password
+            )
+            RETURNING id
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':full_name' => $data['full_name'],
+            ':username' => $data['username'],
+            ':email' => strtolower($data['email']),
+            ':password_hash' => $data['password_hash'],
+            ':role' => $data['role'],
+            ':is_active' => PgHelper::boolParam($data['is_active'] ?? true),
+            ':must_change_password' => PgHelper::boolParam($data['must_change_password'] ?? false),
+        ]);
+
+        $id = (string) $stmt->fetchColumn();
+        return $this->findById($id) ?? [];
+    }
+
+    /**
+     * Updates profile fields of a user account.
+     *
+     * @param array{
+     *     full_name: string,
+     *     username: string,
+     *     email: string,
+     *     is_active: bool
+     * } $data
+     * @return array<string, mixed>|null
+     */
+    public function update(string $id, array $data): ?array
+    {
+        $sql = <<<'SQL'
+            UPDATE public.users
+            SET full_name = :full_name,
+                username = :username,
+                email = :email,
+                is_active = :is_active
+            WHERE id = :id
+            RETURNING id
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':id' => $id,
+            ':full_name' => $data['full_name'],
+            ':username' => $data['username'],
+            ':email' => strtolower($data['email']),
+            ':is_active' => PgHelper::boolParam($data['is_active']),
+        ]);
+
+        if ($stmt->fetchColumn() === false) {
+            return null;
+        }
+
+        return $this->findById($id);
+    }
+
+    public function updateActiveStatus(string $id, bool $isActive): bool
+    {
+        $stmt = $this->db->prepare('UPDATE public.users SET is_active = :is_active WHERE id = :id');
+        $stmt->execute([
+            ':id' => $id,
+            ':is_active' => PgHelper::boolParam($isActive),
+        ]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function updatePassword(string $id, string $passwordHash, bool $mustChangePassword): bool
+    {
+        $sql = <<<'SQL'
+            UPDATE public.users
+            SET password_hash = :password_hash,
+                must_change_password = :must_change_password
+            WHERE id = :id
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':id' => $id,
+            ':password_hash' => $passwordHash,
+            ':must_change_password' => PgHelper::boolParam($mustChangePassword),
+        ]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    public function touchLastLogin(string $id): void
+    {
+        $stmt = $this->db->prepare('UPDATE public.users SET last_login_at = NOW() WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+    }
+
+    /**
+     * Lists timekeeper accounts with active terminal assignment metadata.
+     *
+     * @param array{
+     *     is_active?: ?bool,
+     *     assigned?: ?bool,
+     *     terminal_id?: ?string,
+     *     search?: ?string
+     * } $filters
+     * @return array{items: list<array<string, mixed>>, total: int}
+     */
+    public function listTimekeepers(array $filters, int $limit, int $offset): array
+    {
+        $where = ["u.role = 'timekeeper'"];
+        $params = [];
+
+        if (isset($filters['is_active']) && is_bool($filters['is_active'])) {
+            $where[] = 'u.is_active = :is_active';
+            $params[':is_active'] = PgHelper::boolParam($filters['is_active']);
+        }
+
+        if (isset($filters['assigned']) && is_bool($filters['assigned'])) {
+            $where[] = $filters['assigned'] ? 'ta.id IS NOT NULL' : 'ta.id IS NULL';
+        }
+
+        if (!empty($filters['terminal_id'])) {
+            $where[] = 'ta.terminal_id = :terminal_id';
+            $params[':terminal_id'] = $filters['terminal_id'];
+        }
+
+        if (!empty($filters['search'])) {
+            $where[] = "CONCAT_WS(' ', u.full_name, u.username, u.email, t.name) ILIKE :search ESCAPE '\\'";
+            $params[':search'] = '%' . PgHelper::escapeLike($filters['search']) . '%';
+        }
+
+        $whereSql = implode(' AND ', $where);
+
+        $countSql = <<<SQL
+            SELECT COUNT(*)
+            FROM public.users u
+            LEFT JOIN public.timekeeper_assignments ta
+                ON ta.user_id = u.id AND ta.is_active = true
+            LEFT JOIN public.terminals t
+                ON t.id = ta.terminal_id
+            WHERE {$whereSql}
+        SQL;
+
+        $countStmt = $this->db->prepare($countSql);
+        $countStmt->execute($params);
+        $total = (int) $countStmt->fetchColumn();
+
+        $listSql = <<<SQL
+            SELECT
+                u.id,
+                u.full_name,
+                u.username,
+                u.email,
+                u.role,
+                u.is_active,
+                u.must_change_password,
+                u.last_login_at,
+                u.created_at,
+                u.updated_at,
+                ta.id AS assignment_id,
+                ta.assigned_at AS terminal_assigned_at,
+                t.id AS assigned_terminal_id,
+                t.code AS assigned_terminal_code,
+                t.name AS assigned_terminal_name,
+                t.location AS assigned_terminal_location
+            FROM public.users u
+            LEFT JOIN public.timekeeper_assignments ta
+                ON ta.user_id = u.id AND ta.is_active = true
+            LEFT JOIN public.terminals t
+                ON t.id = ta.terminal_id
+            WHERE {$whereSql}
+            ORDER BY u.is_active DESC, LOWER(u.full_name) ASC
+            LIMIT :limit OFFSET :offset
+        SQL;
+
+        $listStmt = $this->db->prepare($listSql);
+        foreach ($params as $key => $value) {
+            $listStmt->bindValue($key, $value);
+        }
+        $listStmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $listStmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $listStmt->execute();
+
+        $items = [];
+        while ($row = $listStmt->fetch()) {
+            if (is_array($row)) {
+                $items[] = $this->hydrateUser($row, false);
+            }
+        }
+
+        return [
+            'items' => $items,
+            'total' => $total,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>
+     */
+    private function hydrateUser(array $row, bool $includePasswordHash): array
+    {
+        $assignedTerminal = null;
+        if (!empty($row['assigned_terminal_id'])) {
+            $assignedTerminal = [
+                'assignment_id' => (string) $row['assignment_id'],
+                'id' => (string) $row['assigned_terminal_id'],
+                'code' => (string) $row['assigned_terminal_code'],
+                'name' => (string) $row['assigned_terminal_name'],
+                'location' => $row['assigned_terminal_location'] !== null ? (string) $row['assigned_terminal_location'] : null,
+                'assigned_at' => $row['terminal_assigned_at'] !== null ? (string) $row['terminal_assigned_at'] : null,
+            ];
+        }
+
+        $user = [
+            'id' => (string) $row['id'],
+            'full_name' => (string) $row['full_name'],
+            'username' => (string) $row['username'],
+            'email' => (string) $row['email'],
+            'role' => (string) $row['role'],
+            'is_active' => PgHelper::toBool($row['is_active']),
+            'must_change_password' => PgHelper::toBool($row['must_change_password']),
+            'last_login_at' => $row['last_login_at'] !== null ? (string) $row['last_login_at'] : null,
+            'created_at' => (string) $row['created_at'],
+            'updated_at' => (string) $row['updated_at'],
+            'assigned_terminal' => $assignedTerminal,
+        ];
+
+        if ($includePasswordHash && isset($row['password_hash'])) {
+            $user['password_hash'] = (string) $row['password_hash'];
+        }
+
+        return $user;
+    }
+}
