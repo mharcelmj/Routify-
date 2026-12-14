@@ -25,7 +25,9 @@ final class PublicTrackingService
     }
 
     /**
-     * Exposes only safe public Realtime configuration for browser clients.
+     * Exposes only safe public configuration for browser clients (Realtime + map tiles).
+     * The MapTiler key is a browser key by design: restrict it to your site's domain
+     * in the MapTiler dashboard (Allowed HTTP Origins).
      *
      * @return array<string, mixed>
      */
@@ -38,6 +40,8 @@ final class PublicTrackingService
             'supabase_publishable_key' => Env::get('SUPABASE_PUBLISHABLE_KEY', ''),
             'realtime_table' => 'public_tracking_feed',
             'realtime_schema' => 'public',
+            'maptiler_api_key' => Env::get('MAPTILER_API_KEY', ''),
+            'maptiler_map_style' => Env::get('MAPTILER_MAP_STYLE', 'streets-v2'),
         ];
     }
 
