@@ -1,0 +1,7 @@
+# Always revalidate pages, scripts and styles so a new deploy is picked up
+# immediately (the browser still reuses its copy when the file is unchanged).
+<IfModule mod_headers.c>
+    <FilesMatch "\.(html|js|mjs|css)$">
+        Header set Cache-Control "no-cache, must-revalidate"
+    </FilesMatch>
+</IfModule>
