@@ -35,7 +35,6 @@ export function createAdminOpsModule(ctx) {
     const dateInput = document.getElementById('ops-date');
     dateInput.value = todayLocalDate();
     dateInput.addEventListener('change', () => load());
-    document.getElementById('btn-new-dispatch').addEventListener('click', () => openCreateDispatchModal());
     document.getElementById('btn-new-trip').addEventListener('click', () => openCreateTripModal());
     bindTabs(document.getElementById('ops-tabs'));
 
@@ -285,87 +284,6 @@ export function createAdminOpsModule(ctx) {
         const q = encodeURIComponent(date);
         const res = await apiRequest(`/admin/${what}?operating_date=${q}&per_page=100`);
         return res.data || [];
-    }
-
-    async function openCreateDispatchModal() {
-        let buses;
-        let drivers;
-        try {
-            [buses, drivers] = await Promise.all([
-                apiRequest('/admin/buses?status=active&per_page=100'),
-                apiRequest('/admin/drivers?is_active=true&per_page=100'),
-            ]);
-        } catch (err) {
-            showToast(formatErrorDetails(err), 'danger');
-            return;
-        }
-        const body = ctx.openModal('New daily dispatch', `
-            <form novalidate>
-                <p class="rt-small rt-muted">Puts a bus into service for a day. Scheduling a trip also creates the dispatch automatically, so this is only needed to plan ahead.</p>
-                <div class="rt-form-grid">
-                    <div>
-                        <label class="form-label" for="dsp-date">Operating date</label>
-                        <input type="date" id="dsp-date" name="operating_date" class="form-control" value="${escapeHtml(dateInput.value || todayLocalDate())}" required>
-                    </div>
-                    <div>
-                        <label class="form-label" for="dsp-bus">Bus</label>
-                        <select id="dsp-bus" name="bus_id" class="form-select" required></select>
-                        <div class="form-text">Buses already dispatched on this date are greyed out.</div>
-                    </div>
-                    <div>
-                        <label class="form-label" for="dsp-driver">Default driver <span class="rt-optional">(optional)</span></label>
-                        <select id="dsp-driver" name="default_driver_id" class="form-select"></select>
-                    </div>
-                    <div>
-                        <label class="form-label" for="dsp-remarks">Remarks <span class="rt-optional">(optional)</span></label>
-                        <input type="text" id="dsp-remarks" name="remarks" class="form-control" maxlength="500">
-                    </div>
-                </div>
-                <div class="rt-form-actions">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Create dispatch</button>
-                </div>
-            </form>`);
-        const dspBus = body.querySelector('#dsp-bus');
-        const dspDriver = body.querySelector('#dsp-driver');
-        const dspDate = body.querySelector('#dsp-date');
-        const refreshDispatchChoices = async () => {
-            let dayDispatches = [];
-            try {
-                dayDispatches = dspDate.value ? (await fetchDay(dspDate.value, 'dispatches')).filter((d) => d.status !== 'cancelled') : [];
-            } catch { /* availability is a hint; the API still validates */ }
-            const busTaken = new Map(dayDispatches.map((d) => [d.bus?.id, 'already dispatched']));
-            const driverTaken = new Map(dayDispatches.filter((d) => d.default_driver).map((d) => [d.default_driver.id, `driving Bus ${d.bus?.bus_number}`]));
-            fillSelect(dspBus, buses.data || [], { placeholder: 'Select a bus…', labelOf: busLabel, takenOf: (b) => busTaken.get(b.id) });
-            fillSelect(dspDriver, drivers.data || [], { placeholder: 'None', labelOf: (d) => d.full_name, takenOf: (d) => driverTaken.get(d.id) });
-        };
-        dspDate.addEventListener('change', refreshDispatchChoices);
-        await refreshDispatchChoices();
-
-        body.querySelector('form').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            if (!e.target.reportValidity()) return;
-            const fd = new FormData(e.target);
-            await withBusy(e.submitter, async () => {
-                try {
-                    await apiRequest('/admin/dispatches', {
-                        method: 'POST',
-                        body: {
-                            operating_date: fd.get('operating_date'),
-                            bus_id: fd.get('bus_id'),
-                            default_driver_id: fd.get('default_driver_id') || null,
-                            remarks: String(fd.get('remarks') || '').trim() || null,
-                        },
-                    });
-                    ctx.closeModal();
-                    showToast('Dispatch created.');
-                    await load({ silent: true });
-                    ctx.onDataMutated();
-                } catch (err) {
-                    showToast(formatErrorDetails(err), 'danger');
-                }
-            });
-        });
     }
 
     async function openCreateTripModal() {
