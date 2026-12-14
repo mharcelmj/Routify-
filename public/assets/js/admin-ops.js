@@ -512,7 +512,30 @@ export function createAdminOpsModule(ctx) {
             }) : [];
             const busTaken = new Map(clashes.map((t) => [t.bus?.id, `on ${t.trip_code} (${fmt(new Date(t.scheduled_departure).getTime())})`]));
             const driverTaken = new Map(clashes.filter((t) => t.primary_driver).map((t) => [t.primary_driver.id, `on ${t.trip_code} (${fmt(new Date(t.scheduled_departure).getTime())})`]));
-            fillSelect(tripBus, buses.data || [], { placeholder: 'Select a bus…', labelOf: busLabel, takenOf: (b) => busTaken.get(b.id) });
+            // Where each bus will be when this trip leaves: the end of its last earlier trip today.
+            const busWhere = new Map();
+            if (depIso) {
+                const depMs = new Date(depIso).getTime();
+                allDayTrips
+                    .filter((t) => new Date(t.scheduled_departure).getTime() < depMs)
+                    .sort((a, b) => new Date(a.scheduled_departure) - new Date(b.scheduled_departure))
+                    .forEach((t) => {
+                        const end = t.route?.destination_terminal;
+                        if (!end || !t.bus?.id) return;
+                        busWhere.set(t.bus.id, { id: end.id, name: end.name, from: t.actual_arrival || t.expected_arrival });
+                    });
+            }
+            const originId = route?.origin_terminal?.id;
+            const busList = [...(buses.data || [])].sort((a, b) => {
+                const rank = (x) => (busWhere.get(x.id)?.id === originId ? 0 : busWhere.has(x.id) ? 2 : 1);
+                return rank(a) - rank(b);
+            });
+            const whereText = (b) => {
+                const w = busWhere.get(b.id);
+                if (!w) return busLabel(b);
+                return `${busLabel(b)} · at ${w.name}${w.from ? ` from ${fmt(new Date(w.from).getTime())}` : ''}`;
+            };
+            fillSelect(tripBus, busList, { placeholder: 'Select a bus…', labelOf: whereText, takenOf: (b) => busTaken.get(b.id) });
             fillSelect(tripDriver, drivers.data || [], { placeholder: 'Select a driver…', labelOf: (d) => d.full_name, takenOf: (d) => driverTaken.get(d.id) });
             updatePreview();
         };

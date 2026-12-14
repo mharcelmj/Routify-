@@ -424,6 +424,33 @@ final class TripService
     }
 
     /**
+     * A bus whose dispatch was marked completed can still make another trip that day
+     * (e.g. the return trip): the dispatch goes back to active.
+     *
+     * @return array<string, mixed>
+     */
+    private function reopenDispatch(AuthContext $actor, array $dispatch, ?string $ipAddress): array
+    {
+        $this->dispatches->updateStatus((string) $dispatch['id'], 'active');
+        $this->activityLogs->record(
+            $actor->id,
+            'dispatch.reopened',
+            'daily_dispatch',
+            (string) $dispatch['id'],
+            sprintf(
+                'Reopened the completed dispatch of bus %s on %s for another trip.',
+                $dispatch['bus']['bus_number'] ?? '',
+                $dispatch['operating_date'] ?? ''
+            ),
+            ['status' => 'completed'],
+            ['status' => 'active'],
+            $ipAddress
+        );
+
+        return $this->dispatches->findById((string) $dispatch['id']) ?? $dispatch;
+    }
+
+    /**
      * @param array{
      *     daily_dispatch_id: ?string,
      *     bus_id: ?string,
@@ -438,6 +465,10 @@ final class TripService
             $dispatch = $this->dispatches->findById($payload['daily_dispatch_id']);
             if ($dispatch === null) {
                 throw HttpException::notFound('Daily dispatch not found.');
+            }
+            if ($dispatch['status'] === 'completed') {
+                // The bus finished its earlier trips; another trip the same day reopens the dispatch.
+                return $this->reopenDispatch($actor, $dispatch, $ipAddress);
             }
             if ($dispatch['status'] !== 'active') {
                 throw HttpException::conflict(
@@ -466,6 +497,9 @@ final class TripService
 
         $existing = $this->dispatches->findNonCancelledByBusAndDate($payload['bus_id'], $payload['operating_date']);
         if ($existing !== null) {
+            if ($existing['status'] === 'completed') {
+                return $this->reopenDispatch($actor, $existing, $ipAddress);
+            }
             if ($existing['status'] !== 'active') {
                 throw HttpException::conflict(
                     sprintf(
