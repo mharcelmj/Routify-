@@ -37,8 +37,6 @@ export function createAdminOpsModule(ctx) {
     dateInput.addEventListener('change', () => load());
     document.getElementById('btn-new-dispatch').addEventListener('click', () => openCreateDispatchModal());
     document.getElementById('btn-new-trip').addEventListener('click', () => openCreateTripModal());
-    document.getElementById('btn-sample-generate').addEventListener('click', () => generateSampleDay());
-    document.getElementById('btn-sample-remove').addEventListener('click', () => removeSampleDay());
     bindTabs(document.getElementById('ops-tabs'));
 
     const drawerEl = document.getElementById('trip-drawer');
@@ -259,76 +257,6 @@ export function createAdminOpsModule(ctx) {
             showToast(`Trip ${t.trip_code} cancelled.`);
             await load({ silent: true });
             if (drawerTripId === t.id) openTripDrawer(t.id, { quiet: true });
-            ctx.onDataMutated();
-        } catch (err) {
-            showToast(formatErrorDetails(err), 'danger');
-        }
-    }
-
-    // ---------------------------------------------------------------- Sample data
-    async function generateSampleDay() {
-        const date = dateInput.value || todayLocalDate();
-        const ok = await confirmDialog({
-            title: `Generate a sample day for ${formatLongDate(date)}?`,
-            bodyHtml: `<p class="mb-2">Creates realistic trips on every active route, leaving <strong>every hour from 5:00 AM to 5:00 PM</strong>, using free active buses and drivers.</p>
-                <ul class="rt-small mb-2 ps-3">
-                    <li>Checkpoint times are filled in up to the current time, so some trips are finished, some are on the road and later ones wait to depart.</li>
-                    <li>Events are recorded under each terminal's timekeeper and one trip gets a delay report.</li>
-                    <li>Buses that already have a real dispatch that day are left alone.</li>
-                </ul>
-                <p class="mb-0 rt-small rt-muted">Sample dispatches are labelled <strong>[Sample data]</strong> and can be removed with “Remove sample data”. They are visible on the public site like real trips.</p>`,
-            confirmLabel: 'Generate sample day',
-            tone: 'primary',
-        });
-        if (!ok) return;
-        let routes = [];
-        try {
-            routes = ((await apiRequest('/admin/routes?is_active=true&per_page=50')).data || []).filter((r) => r.is_active !== false);
-        } catch (err) {
-            showToast(formatErrorDetails(err), 'danger');
-            return;
-        }
-        let made = 0;
-        let skipped = 0;
-        const errors = [];
-        const reasons = [];
-        showToast('Generating sample trips…', 'info');
-        for (const r of routes) {
-            try {
-                const res = await apiRequest('/admin/sample-data', { method: 'POST', body: { operating_date: date, route_id: r.id } });
-                made += res.data?.created_trips || 0;
-                skipped += res.data?.skipped_slots || 0;
-                if (res.data?.skip_reason) reasons.push(`${r.route_code}: ${res.data.skip_reason}`);
-            } catch (err) {
-                errors.push(`${r.route_code}: ${formatErrorDetails(err)}`);
-            }
-        }
-        if (errors.length) showToast(errors.join(' · '), 'danger');
-        if (!made && !errors.length) {
-            showToast(!routes.length
-                ? 'No sample trips were created: there are no active routes.'
-                : `No sample trips were created for ${formatLongDate(date)}.${reasons.length ? ` Reason — ${reasons.join(' · ')}` : ''}`, 'warning');
-        } else if (made && reasons.length) {
-            showToast(`Some hours were left empty. ${reasons.join(' · ')}`, 'warning');
-        }
-        if (made) showToast(`Created ${made} sample trip${made === 1 ? '' : 's'}${skipped ? `. ${skipped} hourly slot${skipped === 1 ? ' was' : 's were'} left empty because no bus was free` : ''}.`, skipped ? 'warning' : 'success');
-        await load({ silent: true });
-        ctx.onDataMutated();
-    }
-
-    async function removeSampleDay() {
-        const date = dateInput.value || todayLocalDate();
-        const ok = await confirmDialog({
-            title: `Remove sample data on ${formatLongDate(date)}?`,
-            bodyHtml: '<p class="mb-0">Deletes every dispatch labelled <strong>[Sample data]</strong> on this date, with all of its trips, checkpoint events and delay reports. Real dispatches are not touched.</p>',
-            confirmLabel: 'Remove sample data',
-            tone: 'danger',
-        });
-        if (!ok) return;
-        try {
-            const res = await apiRequest(`/admin/sample-data?operating_date=${encodeURIComponent(date)}`, { method: 'DELETE' });
-            showToast(res.data?.removed_trips ? `Removed ${res.data.removed_trips} sample trip${res.data.removed_trips === 1 ? '' : 's'}.` : 'There was no sample data on this date.', res.data?.removed_trips ? 'success' : 'info');
-            await load({ silent: true });
             ctx.onDataMutated();
         } catch (err) {
             showToast(formatErrorDetails(err), 'danger');

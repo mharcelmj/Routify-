@@ -23,7 +23,6 @@ use App\Controllers\DriverController;
 use App\Controllers\PublicTrackingController;
 use App\Controllers\ReportController;
 use App\Controllers\RouteController;
-use App\Controllers\SampleDataController;
 use App\Controllers\TerminalController;
 use App\Controllers\TimekeeperController;
 use App\Controllers\TrackingController;
@@ -56,7 +55,7 @@ use App\Repositories\TripRepository;
 use App\Repositories\UserRepository;
 use App\Services\AnnouncementService;
 use App\Services\AuthService;
-use App\Services\SampleDataService;
+use App\Services\DailyScheduleService;
 use App\Services\BusService;
 use App\Services\CorrectionService;
 use App\Services\DailyDispatchService;
@@ -211,10 +210,11 @@ $get = static function (string $key) use (&$services): object {
         $services['activity_logs']
     );
 
-    $services['sample_data_service'] ??= new SampleDataService(
+    $services['daily_schedule'] ??= new DailyScheduleService(
         $pdo,
         $services['route_repo'],
         $services['trip_repo'],
+        $services['tracking_update_repo'],
         $services['dispatch_service'],
         $services['trip_service'],
         $services['delay_service'],
@@ -223,7 +223,6 @@ $get = static function (string $key) use (&$services): object {
     );
 
     $services['auth_controller'] ??= new AuthController($services['auth_service']);
-    $services['sample_data_controller'] ??= new SampleDataController($services['sample_data_service']);
     $services['bus_controller'] ??= new BusController($services['bus_service']);
     $services['driver_controller'] ??= new DriverController($services['driver_service']);
     $services['terminal_controller'] ??= new TerminalController($services['terminal_service']);
@@ -395,9 +394,6 @@ $router->group('/v1/admin', [$requireAuth, $requireAdmin, $requireCsrf], static 
     $r->get('/reports/terminals', static fn(Request $req) => $get('report_controller')->terminalActivity($req));
     $r->get('/activity-logs', static fn(Request $req) => $get('report_controller')->activityLogs($req));
 
-    // Sample (demo) operating day
-    $r->post('/sample-data', static fn(Request $req) => $get('sample_data_controller')->generate($req));
-    $r->delete('/sample-data', static fn(Request $req) => $get('sample_data_controller')->remove($req));
 });
 
 // Phase 8: Public / Commuter Read-Only API (NO login required)
@@ -425,4 +421,14 @@ $router->group('/v1/tracking', [$requireAuth, $requireStaff, $requireCsrf], stat
 
 // Dispatch incoming HTTP request
 $request = Request::capture();
+
+// Keep today's regular timetable filled and moving (throttled; never blocks the request on errors).
+if (DailyScheduleService::enabled()) {
+    try {
+        $get('daily_schedule')->tick();
+    } catch (\Throwable $e) {
+        error_log('[daily-schedule] ' . $e->getMessage());
+    }
+}
+
 $router->dispatch($request);
