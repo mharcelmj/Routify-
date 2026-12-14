@@ -1,6 +1,6 @@
 /**
  * Shared API Client, CSRF Manager, Auth Helpers, and Formatting Utilities
- * Davao-Mati Bus Tracking and Dispatch Management System
+ * Routify — Mati–Davao bus tracking
  */
 
 const API_BASE = (() => {
@@ -115,43 +115,116 @@ export function escapeHtml(value) {
         .replace(/'/g, '&#039;');
 }
 
+export const APP_TIMEZONE = 'Asia/Manila';
+
+/**
+ * All operating dates and clock times are shown in Asia/Manila, regardless of the
+ * viewer's device timezone (a device set to UTC previously showed 9:00 AM as 1:00 AM).
+ */
+function manilaParts(date = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: APP_TIMEZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(date);
+    const get = (type) => parts.find((p) => p.type === type)?.value || '00';
+    return { y: get('year'), m: get('month'), d: get('day'), h: get('hour'), min: get('minute') };
+}
+
 export function todayLocalDate() {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
+    const { y, m, d } = manilaParts();
     return `${y}-${m}-${d}`;
 }
 
+export function shiftDate(isoDate, days) {
+    const dt = new Date(`${isoDate}T12:00:00+08:00`);
+    dt.setUTCDate(dt.getUTCDate() + days);
+    const { y, m, d } = manilaParts(dt);
+    return `${y}-${m}-${d}`;
+}
+
+function parseDate(isoString) {
+    if (!isoString) return null;
+    const dt = isoString instanceof Date ? isoString : new Date(isoString);
+    return Number.isNaN(dt.getTime()) ? null : dt;
+}
+
 export function formatTime(isoString) {
-    if (!isoString) return '—';
-    const dt = new Date(isoString);
-    if (Number.isNaN(dt.getTime())) return String(isoString);
-    return dt.toLocaleTimeString('en-PH', {
-        hour: '2-digit',
+    const dt = parseDate(isoString);
+    if (!dt) return isoString ? String(isoString) : '—';
+    return dt.toLocaleTimeString('en-US', {
+        timeZone: APP_TIMEZONE,
+        hour: 'numeric',
         minute: '2-digit',
         hour12: true,
     });
 }
 
 export function formatDateTime(isoString) {
-    if (!isoString) return '—';
-    const dt = new Date(isoString);
-    if (Number.isNaN(dt.getTime())) return String(isoString);
-    return dt.toLocaleString('en-PH', {
+    const dt = parseDate(isoString);
+    if (!dt) return isoString ? String(isoString) : '—';
+    return dt.toLocaleString('en-US', {
+        timeZone: APP_TIMEZONE,
         month: 'short',
         day: 'numeric',
-        hour: '2-digit',
+        hour: 'numeric',
         minute: '2-digit',
         hour12: true,
     });
 }
 
+/** "Monday, December 14, 2026" for an operating date (YYYY-MM-DD) or timestamp. */
+export function formatLongDate(value) {
+    const dt = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? new Date(`${value}T12:00:00+08:00`) : parseDate(value);
+    if (!dt) return '—';
+    return dt.toLocaleDateString('en-US', { timeZone: APP_TIMEZONE, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+/** "Dec 14" for an operating date (YYYY-MM-DD) or timestamp. */
+export function formatShortDate(value) {
+    const dt = /^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? new Date(`${value}T12:00:00+08:00`) : parseDate(value);
+    if (!dt) return '—';
+    return dt.toLocaleDateString('en-US', { timeZone: APP_TIMEZONE, month: 'short', day: 'numeric' });
+}
+
+/** "just now", "26 min ago", "2 hr 5 min ago", "in 15 min". */
+export function formatRelative(isoString, now = Date.now()) {
+    const dt = parseDate(isoString);
+    if (!dt) return '';
+    const diffMin = Math.round((now - dt.getTime()) / 60000);
+    if (Math.abs(diffMin) < 1) return 'just now';
+    const text = formatDuration(Math.abs(diffMin));
+    return diffMin > 0 ? `${text} ago` : `in ${text}`;
+}
+
+/** 220 -> "3 hr 40 min". */
+export function formatDuration(minutes) {
+    if (minutes === null || minutes === undefined || Number.isNaN(Number(minutes))) return '—';
+    const m = Math.max(0, Math.round(Number(minutes)));
+    if (m < 60) return `${m} min`;
+    const h = Math.floor(m / 60);
+    const r = m % 60;
+    if (h >= 48) return `${Math.floor(h / 24)} days`;
+    return r ? `${h} hr ${r} min` : `${h} hr`;
+}
+
+export function minutesBetween(fromIso, toIso) {
+    const a = parseDate(fromIso);
+    const b = parseDate(toIso);
+    if (!a || !b) return null;
+    return Math.round((b.getTime() - a.getTime()) / 60000);
+}
+
+/** Value for <input type="datetime-local">, expressed in Asia/Manila wall-clock time. */
 export function toLocalDateTimeInputValue(isoString) {
-    const dt = isoString ? new Date(isoString) : new Date();
-    if (Number.isNaN(dt.getTime())) return '';
-    const pad = (n) => String(n).padStart(2, '0');
-    return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+    const dt = isoString ? parseDate(isoString) : new Date();
+    if (!dt) return '';
+    const { y, m, d, h, min } = manilaParts(dt);
+    return `${y}-${m}-${d}T${h}:${min}`;
 }
 
 export function localDateTimeInputToIso(inputVal) {
@@ -163,26 +236,57 @@ export function localDateTimeInputToIso(inputVal) {
     return inputVal;
 }
 
-const STATUS_META = {
-    scheduled:  { label: 'Scheduled',  icon: 'bi-clock' },
-    departed:   { label: 'Departed',   icon: 'bi-send-fill' },
-    in_transit: { label: 'In Transit', icon: 'bi-truck' },
-    arrived:    { label: 'Arrived',    icon: 'bi-geo-alt-fill' },
-    completed:  { label: 'Completed',  icon: 'bi-check-circle-fill' },
-    delayed:    { label: 'Delayed',    icon: 'bi-exclamation-triangle-fill' },
-    cancelled:  { label: 'Cancelled',  icon: 'bi-x-circle-fill' },
+/**
+ * Single status vocabulary for the whole application.
+ * `public` labels are used on the passenger site; staff consoles use `label`.
+ */
+export const STATUS_META = {
+    scheduled:  { label: 'Scheduled',  public: 'Scheduled', icon: 'bi-clock',                     tone: 'scheduled' },
+    departed:   { label: 'Departed',   public: 'Departed',  icon: 'bi-arrow-up-right',            tone: 'departed' },
+    in_transit: { label: 'In transit', public: 'On the road', icon: 'bi-broadcast',               tone: 'in_transit' },
+    arrived:    { label: 'At terminal', public: 'At terminal', icon: 'bi-geo-alt',                tone: 'arrived' },
+    delayed:    { label: 'Delayed',    public: 'Delayed',   icon: 'bi-exclamation-triangle-fill', tone: 'delayed' },
+    completed:  { label: 'Completed',  public: 'Arrived',   icon: 'bi-check-circle',              tone: 'completed' },
+    cancelled:  { label: 'Cancelled',  public: 'Cancelled', icon: 'bi-x-circle-fill',             tone: 'cancelled' },
+    boarding:   { label: 'Boarding',   public: 'Boarding',  icon: 'bi-person-walking',            tone: 'boarding' },
 };
 
-export function renderStatusBadge(status) {
-    const meta = STATUS_META[status] || { label: status || 'Unknown', icon: 'bi-circle' };
-    return `<span class="status-badge status-${escapeHtml(status)}"><i class="bi ${meta.icon}"></i>${escapeHtml(meta.label)}</span>`;
+export function statusLabel(status, audience = 'staff') {
+    const meta = STATUS_META[status];
+    if (!meta) return String(status || 'Unknown');
+    return audience === 'public' ? meta.public : meta.label;
+}
+
+export function renderStatusBadge(status, audience = 'staff') {
+    const meta = STATUS_META[status] || { label: status || 'Unknown', public: status || 'Unknown', icon: 'bi-circle', tone: 'neutral' };
+    const label = audience === 'public' ? meta.public : meta.label;
+    return `<span class="rt-badge is-${escapeHtml(meta.tone)}"><i class="bi ${meta.icon}"></i>${escapeHtml(label)}</span>`;
+}
+
+/** Generic pill: renderPill('Active', 'success'). */
+export function renderPill(label, tone = 'neutral', icon = '') {
+    return `<span class="rt-badge is-${escapeHtml(tone)}">${icon ? `<i class="bi ${icon}"></i>` : '<span class="rt-badge-dot"></span>'}${escapeHtml(label)}</span>`;
+}
+
+export function busTypeLabel(busType) {
+    return busType === 'ac' ? 'Aircon' : 'Non-aircon';
 }
 
 export function renderBusTypeBadge(busType) {
-    if (busType === 'ac') {
-        return '<span class="badge text-bg-info text-dark">AC</span>';
-    }
-    return '<span class="badge text-bg-secondary">Non-AC</span>';
+    return `<span class="rt-tag${busType === 'ac' ? ' is-navy' : ''}">${busType === 'ac' ? '<i class="bi bi-snow"></i>' : ''}${busTypeLabel(busType)}</span>`;
+}
+
+export function renderPlate(plate) {
+    return plate ? `<span class="rt-plate">${escapeHtml(plate)}</span>` : '';
+}
+
+export function initials(name) {
+    return String(name || '?')
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((w) => w[0].toUpperCase())
+        .join('');
 }
 
 export function formatCategoryLabel(category) {
@@ -209,27 +313,27 @@ export function showToast(message, type = 'success') {
     if (!container) {
         container = document.createElement('div');
         container.id = 'dm-toast-container';
+        container.setAttribute('aria-live', 'polite');
         document.body.appendChild(container);
     }
 
-    const bgClass = {
-        success: 'text-bg-success',
-        danger: 'text-bg-danger',
-        warning: 'text-bg-warning',
-        info: 'text-bg-primary',
-    }[type] || 'text-bg-dark';
+    const icon = {
+        success: 'bi-check-circle-fill',
+        danger: 'bi-exclamation-octagon-fill',
+        warning: 'bi-exclamation-triangle-fill',
+        info: 'bi-info-circle-fill',
+    }[type] || 'bi-info-circle-fill';
 
     const el = document.createElement('div');
-    el.className = `toast align-items-center ${bgClass} border-0 show shadow`;
-    el.setAttribute('role', 'alert');
+    el.className = `rt-toast is-${type}`;
+    el.setAttribute('role', type === 'danger' ? 'alert' : 'status');
     el.innerHTML = `
-        <div class="d-flex">
-            <div class="toast-body">${escapeHtml(message)}</div>
-            <button type="button" class="btn-close btn-close-white me-2 m-auto" aria-label="Close"></button>
-        </div>
+        <i class="bi ${icon}"></i>
+        <div>${escapeHtml(message)}</div>
+        <button type="button" aria-label="Dismiss"><i class="bi bi-x-lg"></i></button>
     `;
-    el.querySelector('.btn-close').addEventListener('click', () => el.remove());
+    el.querySelector('button').addEventListener('click', () => el.remove());
     container.appendChild(el);
 
-    setTimeout(() => el.remove(), 4800);
+    setTimeout(() => el.remove(), type === 'danger' ? 7000 : 4500);
 }

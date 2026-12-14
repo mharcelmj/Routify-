@@ -40,6 +40,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const isPassword = passwordInput.type === 'password';
         passwordInput.type = isPassword ? 'text' : 'password';
         toggleBtn.innerHTML = isPassword ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+        toggleBtn.setAttribute('aria-label', isPassword ? 'Hide password' : 'Show password');
     });
 
     form.addEventListener('submit', async (e) => {
@@ -56,7 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Signing in...';
+        submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>Signing in…';
 
         try {
             const res = await apiRequest('/auth/login', {
@@ -73,7 +74,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             errorBox.textContent = formatErrorDetails(err);
             errorBox.classList.remove('d-none');
             submitBtn.disabled = false;
-            submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right me-1"></i>Sign In';
+            submitBtn.innerHTML = '<i class="bi bi-box-arrow-in-right"></i>Sign in';
         }
     });
 });
