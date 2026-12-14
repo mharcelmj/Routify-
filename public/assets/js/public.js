@@ -27,7 +27,7 @@ import {
 import { subscribeToPublicTrackingFeed } from './realtime.js';
 import { bindLegend, createCorridorMap, legendHtml } from './corridor-map.js';
 import { bindSegmented, emptyState, setSegmented } from './ui.js';
-import { DISCOUNT_RATE, fareBetween, hasFare, peso } from './fares.js';
+import { fareBetween, hasFare, peso } from './fares.js';
 import {
     arrivalEstimate,
     checkpointGaps,
@@ -639,14 +639,16 @@ function renderFareStrip() {
     els.fareStrip.hidden = false;
     els.fareStrip.innerHTML = `
         <div class="rt-fare-strip-head">
-            <span><i class="bi bi-cash-coin"></i>Fare${ac.official ? '' : ' <span class="rt-fare-est">estimate</span>'}</span>
-            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#fare-modal">Fare table</button>
+            <span><i class="bi bi-cash-coin"></i>Fare${ac.official ? '' : ' <span class="rt-fare-est">(estimate)</span>'}</span>
+            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#fare-modal">All fares<i class="bi bi-chevron-right ms-1"></i></button>
         </div>
-        <div class="rt-fare-strip-grid">
-            <div><span class="lbl"><i class="bi bi-snow"></i>Aircon</span><strong>${escapeHtml(peso(ac.regular))}</strong><small>${escapeHtml(peso(ac.discounted))} with ID</small></div>
-            <div><span class="lbl">Non-aircon</span><strong>${escapeHtml(peso(nonAc.regular))}</strong><small>${escapeHtml(peso(nonAc.discounted))} with ID</small></div>
-        </div>
-        <div class="rt-xs rt-subtle mt-1">${Math.round(DISCOUNT_RATE * 100)}% off for students, PWDs &amp; seniors with a valid ID</div>`;
+        <table class="rt-fare-mini">
+            <thead><tr><th></th><th>Regular</th><th title="Students, PWDs and senior citizens with a valid ID">Student · PWD · Senior</th></tr></thead>
+            <tbody>
+                <tr><th scope="row"><i class="bi bi-snow"></i>Aircon</th><td>${escapeHtml(peso(ac.regular))}</td><td class="is-disc">${escapeHtml(peso(ac.discounted))}</td></tr>
+                <tr><th scope="row">Non-aircon</th><td>${escapeHtml(peso(nonAc.regular))}</td><td class="is-disc">${escapeHtml(peso(nonAc.discounted))}</td></tr>
+            </tbody>
+        </table>`;
 }
 
 function drawerFare(trip, board, dest) {
