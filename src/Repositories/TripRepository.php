@@ -162,6 +162,43 @@ final class TripRepository
     }
 
     /**
+     * A non-cancelled trip leaving the same starting terminal less than $minGapMinutes
+     * before or after the given departure.
+     *
+     * @return array{trip_code: string, scheduled_departure: string, terminal_name: string}|null
+     */
+    public function findOriginDepartureConflict(
+        string $originTerminalId,
+        string $scheduledDeparture,
+        int $minGapMinutes,
+        ?string $excludeTripId = null
+    ): ?array {
+        $sql = <<<'SQL'
+            SELECT t.trip_code, t.scheduled_departure, term.name AS terminal_name
+            FROM public.trips t
+            JOIN public.route_terminals rt ON rt.route_id = t.route_id AND rt.sequence_order = 1
+            JOIN public.terminals term ON term.id = rt.terminal_id
+            WHERE rt.terminal_id = CAST(:origin AS UUID)
+              AND t.status <> 'cancelled'
+              AND (CAST(:exclude_id AS UUID) IS NULL OR t.id <> CAST(:exclude_id AS UUID))
+              AND ABS(EXTRACT(EPOCH FROM (t.scheduled_departure - CAST(:dep AS TIMESTAMPTZ)))) < CAST(:gap AS INTEGER) * 60
+            ORDER BY ABS(EXTRACT(EPOCH FROM (t.scheduled_departure - CAST(:dep AS TIMESTAMPTZ))))
+            LIMIT 1
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':origin' => $originTerminalId,
+            ':exclude_id' => $excludeTripId,
+            ':dep' => $scheduledDeparture,
+            ':gap' => $minGapMinutes,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ?: null;
+    }
+
+    /**
      * Checks for conflicting non-cancelled, non-completed trips on the same bus.
      *
      * @return array{id: string, trip_code: string, scheduled_departure: string, expected_arrival: ?string}|null

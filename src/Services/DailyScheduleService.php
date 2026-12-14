@@ -300,7 +300,8 @@ final class DailyScheduleService
             if ($this->outOfTime()) {
                 return false;
             }
-            if ($this->routeHasTripAt($slot['route_id'], $slot['start'])) {
+            // Another trip already leaves this terminal within the hour (earlier run, or an admin).
+            if ($this->trips->findOriginDepartureConflict($slot['from'], $slot['start']->format(DATE_ATOM), TripService::MIN_DEPARTURE_GAP_MINUTES) !== null) {
                 // Already scheduled (earlier request, or by an admin): remember where that bus ends up.
                 $this->noteExistingTrip($state, $slot);
                 continue;
@@ -361,8 +362,8 @@ final class DailyScheduleService
         );
         $stmt->execute([
             ':r' => $slot['route_id'],
-            ':a' => $slot['start']->sub(new DateInterval('PT20M'))->format(DATE_ATOM),
-            ':b' => $slot['start']->add(new DateInterval('PT20M'))->format(DATE_ATOM),
+            ':a' => $slot['start']->sub(new DateInterval('PT59M'))->format(DATE_ATOM),
+            ':b' => $slot['start']->add(new DateInterval('PT59M'))->format(DATE_ATOM),
         ]);
         $busId = $stmt->fetchColumn();
         if (is_string($busId) && array_key_exists($busId, $state)) {
@@ -721,20 +722,6 @@ final class DailyScheduleService
         }
 
         return $this->routeCache[$routeId] = ['stops' => $stops, 'minutes' => $minutes];
-    }
-
-    private function routeHasTripAt(string $routeId, DateTimeImmutable $slot): bool
-    {
-        $stmt = $this->db->prepare(
-            "SELECT 1 FROM public.trips WHERE route_id = :r AND status <> 'cancelled'
-               AND scheduled_departure BETWEEN CAST(:a AS TIMESTAMPTZ) AND CAST(:b AS TIMESTAMPTZ) LIMIT 1"
-        );
-        $stmt->execute([
-            ':r' => $routeId,
-            ':a' => $slot->sub(new DateInterval('PT20M'))->format(DATE_ATOM),
-            ':b' => $slot->add(new DateInterval('PT20M'))->format(DATE_ATOM),
-        ]);
-        return (bool) $stmt->fetchColumn();
     }
 
     /** @return list<array{bus_id: string, driver_id: string}> */

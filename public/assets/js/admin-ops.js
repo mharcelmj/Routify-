@@ -458,6 +458,7 @@ export function createAdminOpsModule(ctx) {
         const depInput = form.querySelector('#trip-dep');
         const depHint = form.querySelector('#trip-dep-hint');
         let dayTrips = [];
+        let allDayTrips = [];
         let dayTripsFor = null;
         let depEdited = false;
         depInput.addEventListener('input', () => { depEdited = true; });
@@ -473,13 +474,14 @@ export function createAdminOpsModule(ctx) {
             const day = fd.get('operating_date');
             const route = routeRows.find((r) => r.id === fd.get('route_id'));
             if (day && day !== dayTripsFor) {
-                try { dayTrips = (await fetchDay(day, 'trips')).filter((t) => !['cancelled', 'completed'].includes(t.status)); } catch { dayTrips = []; }
+                try { allDayTrips = (await fetchDay(day, 'trips')).filter((t) => t.status !== 'cancelled'); } catch { allDayTrips = []; }
+                dayTrips = allDayTrips.filter((t) => t.status !== 'completed');
                 dayTripsFor = day;
                 depEdited = false;
             }
 
             // Suggest the next departure slot: 1 hour after the last trip on this route that day.
-            const sameRoute = dayTrips.filter((t) => t.route?.id === route?.id).map((t) => new Date(t.scheduled_departure).getTime()).sort((a, b) => a - b);
+            const sameRoute = allDayTrips.filter((t) => t.route?.id === route?.id).map((t) => new Date(t.scheduled_departure).getTime()).sort((a, b) => a - b);
             if (sameRoute.length) {
                 const next = sameRoute[sameRoute.length - 1] + 60 * 60000;
                 const hhmm = formatTime(new Date(next).toISOString());
@@ -490,6 +492,14 @@ export function createAdminOpsModule(ctx) {
                 }
             } else {
                 depHint.textContent = route ? `No ${routeArrowText(route)} trips yet on this date.` : '';
+            }
+            // Departures from the same terminal must be at least 1 hour apart.
+            depHint.classList.remove('text-danger');
+            const chosen = day && depInput.value ? new Date(localDateTimeInputToIso(`${day}T${depInput.value}`)).getTime() : null;
+            const tooClose = chosen !== null ? sameRoute.find((t) => Math.abs(t - chosen) < 60 * 60000) : undefined;
+            if (tooClose !== undefined) {
+                depHint.textContent = `Another ${routeArrowText(route)} trip leaves at ${formatTime(new Date(tooClose).toISOString())}. Departures from the same terminal must be at least 1 hour apart.`;
+                depHint.classList.add('text-danger');
             }
 
             const depIso = day && depInput.value ? localDateTimeInputToIso(`${day}T${depInput.value}`) : null;
