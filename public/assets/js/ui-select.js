@@ -141,7 +141,7 @@ class Dropdown {
             if (e.target.closest('button')) return;
             e.preventDefault();
             trigger.focus();
-            if (!this.isOpen()) this.open();
+            if (this.isOpen()) this.close(); else this.open();
         });
 
         // Keep focus on the trigger (so modals' focus traps stay happy).

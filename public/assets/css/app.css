@@ -1180,7 +1180,6 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
 .rt-finder-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.85rem; }
 .rt-finder-head h2 { font-size: 1rem; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 0.5rem; }
 .rt-finder-head h2 i { color: var(--rt-brand); }
-.rt-stop-pick { position: relative; display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.85rem; }
 .rt-stop-field {
     position: relative;
     display: flex;
@@ -1208,26 +1207,33 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
     padding: 0;
     cursor: pointer;
 }
-.rt-stop-field .bi-chevron-down { color: var(--rt-subtle); pointer-events: none; }
+.rt-stop-field .rt-stop-caret { color: var(--rt-muted); pointer-events: none; font-size: 1rem; width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none; transition: background 0.15s ease, transform 0.15s ease; }
+.rt-stop-field:hover .rt-stop-caret { background: var(--rt-bg); color: var(--rt-ink); }
+.rt-stop-field:hover { border-color: var(--rt-navy); }
 .rt-stop-field > div { flex: 1; min-width: 0; }
+.rt-stop-pick { display: flex; flex-direction: row; align-items: stretch; gap: 0.5rem; margin-top: 0.85rem; }
+.rt-stop-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.5rem; }
 .rt-swap {
-    position: absolute;
-    right: 2.6rem;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 2;
-    width: 30px;
-    height: 30px;
-    border-radius: 50%;
+    flex: none;
+    width: 52px;
+    border-radius: var(--rt-radius);
     border: 1px solid var(--rt-border-strong);
     background: #fff;
     color: var(--rt-muted);
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    box-shadow: var(--rt-shadow-sm);
+    gap: 0.2rem;
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
-.rt-swap:hover { color: var(--rt-ink); border-color: var(--rt-navy); }
+.rt-swap i { font-size: 1.1rem; }
+.rt-swap:hover, .rt-swap:focus-visible { color: var(--rt-navy); border-color: var(--rt-navy); background: var(--rt-bg); }
+.rt-swap:active i { transform: rotate(180deg); transition: transform 0.2s ease; }
 .rt-finder-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 0.85rem; font-size: 0.78rem; color: var(--rt-muted); }
 
 /* Results */
@@ -1743,11 +1749,13 @@ select.rt-dd-native {
 .rt-fare-strip-head i { color: var(--rt-brand); margin-right: 0.35rem; }
 .rt-fare-strip-head .btn-link { font-size: 0.78rem; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--rt-navy); }
 .rt-fare-est { font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--rt-subtle); }
-.rt-fare-strip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.35rem; }
-.rt-fare-strip-grid > div { display: flex; flex-direction: column; }
-.rt-fare-strip-grid .lbl { font-size: 0.75rem; color: var(--rt-muted); font-weight: 600; display: flex; align-items: center; gap: 0.3rem; }
-.rt-fare-strip-grid strong { font-size: 1.2rem; color: var(--rt-ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.rt-fare-strip-grid small { font-size: 0.72rem; color: var(--rt-success); font-weight: 600; }
+.rt-fare-mini { width: 100%; margin-top: 0.4rem; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rt-fare-mini thead th { font-size: 0.68rem; font-weight: 600; color: var(--rt-subtle); text-align: right; padding: 0 0 0.25rem 0.5rem; white-space: nowrap; }
+.rt-fare-mini tbody th { font-size: 0.85rem; font-weight: 600; color: var(--rt-text); text-align: left; padding: 0.3rem 0; white-space: nowrap; }
+.rt-fare-mini tbody th i { color: var(--rt-navy); margin-right: 0.3rem; font-size: 0.8rem; }
+.rt-fare-mini td { text-align: right; font-size: 1rem; font-weight: 700; color: var(--rt-ink); padding: 0.3rem 0 0.3rem 0.5rem; }
+.rt-fare-mini td.is-disc { color: var(--rt-success); }
+.rt-fare-mini tbody tr + tr > * { border-top: 1px solid var(--rt-border); }
 .rt-fare-chip { font-size: 0.75rem; font-weight: 700; color: var(--rt-ink); background: var(--rt-bg); border: 1px solid var(--rt-border); border-radius: 999px; padding: 0.1rem 0.5rem; font-variant-numeric: tabular-nums; }
 .rt-fare-from { min-width: 200px; }
 .rt-fare-table th, .rt-fare-table td { vertical-align: middle; font-variant-numeric: tabular-nums; }

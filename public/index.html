@@ -66,25 +66,28 @@
                     </div>
 
                     <div class="rt-stop-pick">
-                        <div class="rt-stop-field">
-                            <span class="rt-stop-dot" aria-hidden="true"></span>
-                            <div>
-                                <label for="board-select">Boarding at</label>
-                                <select id="board-select" aria-describedby="finder-hint"></select>
+                        <div class="rt-stop-fields">
+                            <div class="rt-stop-field">
+                                <span class="rt-stop-dot" aria-hidden="true"></span>
+                                <div>
+                                    <label for="board-select">Boarding at</label>
+                                    <select id="board-select" aria-describedby="finder-hint"></select>
+                                </div>
+                                <i class="bi bi-chevron-down rt-stop-caret" aria-hidden="true"></i>
                             </div>
-                            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                            <div class="rt-stop-field">
+                                <span class="rt-stop-dot is-dest" aria-hidden="true"></span>
+                                <div>
+                                    <label for="dest-select">Going to</label>
+                                    <select id="dest-select"></select>
+                                </div>
+                                <i class="bi bi-chevron-down rt-stop-caret" aria-hidden="true"></i>
+                            </div>
                         </div>
-                        <button type="button" id="btn-swap" class="rt-swap" title="Swap boarding and destination" aria-label="Swap boarding and destination">
+                        <button type="button" id="btn-swap" class="rt-swap" title="Reverse trip: swap boarding and destination" aria-label="Reverse trip: swap boarding and destination">
                             <i class="bi bi-arrow-down-up"></i>
+                            <span>Swap</span>
                         </button>
-                        <div class="rt-stop-field">
-                            <span class="rt-stop-dot is-dest" aria-hidden="true"></span>
-                            <div>
-                                <label for="dest-select">Going to</label>
-                                <select id="dest-select"></select>
-                            </div>
-                            <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                        </div>
                     </div>
 
                     <div id="fare-strip" class="rt-fare-strip" hidden></div>
