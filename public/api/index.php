@@ -23,6 +23,7 @@ use App\Controllers\DriverController;
 use App\Controllers\PublicTrackingController;
 use App\Controllers\ReportController;
 use App\Controllers\RouteController;
+use App\Controllers\SampleDataController;
 use App\Controllers\TerminalController;
 use App\Controllers\TimekeeperController;
 use App\Controllers\TrackingController;
@@ -55,6 +56,7 @@ use App\Repositories\TripRepository;
 use App\Repositories\UserRepository;
 use App\Services\AnnouncementService;
 use App\Services\AuthService;
+use App\Services\SampleDataService;
 use App\Services\BusService;
 use App\Services\CorrectionService;
 use App\Services\DailyDispatchService;
@@ -209,7 +211,19 @@ $get = static function (string $key) use (&$services): object {
         $services['activity_logs']
     );
 
+    $services['sample_data_service'] ??= new SampleDataService(
+        $pdo,
+        $services['route_repo'],
+        $services['trip_repo'],
+        $services['dispatch_service'],
+        $services['trip_service'],
+        $services['delay_service'],
+        $services['tracking_subject'],
+        $services['activity_logs']
+    );
+
     $services['auth_controller'] ??= new AuthController($services['auth_service']);
+    $services['sample_data_controller'] ??= new SampleDataController($services['sample_data_service']);
     $services['bus_controller'] ??= new BusController($services['bus_service']);
     $services['driver_controller'] ??= new DriverController($services['driver_service']);
     $services['terminal_controller'] ??= new TerminalController($services['terminal_service']);
@@ -307,6 +321,7 @@ $router->group('/v1/admin', [$requireAuth, $requireAdmin, $requireCsrf], static 
     $r->get('/buses/{id}', static fn(Request $req) => $get('bus_controller')->show($req));
     $r->put('/buses/{id}', static fn(Request $req) => $get('bus_controller')->update($req));
     $r->patch('/buses/{id}/status', static fn(Request $req) => $get('bus_controller')->updateStatus($req));
+    $r->delete('/buses/{id}', static fn(Request $req) => $get('bus_controller')->destroy($req));
 
     // Drivers
     $r->get('/drivers', static fn(Request $req) => $get('driver_controller')->index($req));
@@ -379,6 +394,10 @@ $router->group('/v1/admin', [$requireAuth, $requireAdmin, $requireCsrf], static 
     $r->get('/reports/delays', static fn(Request $req) => $get('report_controller')->delayAnalysis($req));
     $r->get('/reports/terminals', static fn(Request $req) => $get('report_controller')->terminalActivity($req));
     $r->get('/activity-logs', static fn(Request $req) => $get('report_controller')->activityLogs($req));
+
+    // Sample (demo) operating day
+    $r->post('/sample-data', static fn(Request $req) => $get('sample_data_controller')->generate($req));
+    $r->delete('/sample-data', static fn(Request $req) => $get('sample_data_controller')->remove($req));
 });
 
 // Phase 8: Public / Commuter Read-Only API (NO login required)
@@ -395,6 +414,7 @@ $router->group('/v1/tracking', [$requireAuth, $requireStaff, $requireCsrf], stat
     $r->get('/queue', static fn(Request $req) => $get('tracking_controller')->queue($req));
     $r->get('/trips/{tripId}', static fn(Request $req) => $get('tracking_controller')->timeline($req));
     $r->post('/trips/{tripId}/updates', static fn(Request $req) => $get('tracking_controller')->recordUpdate($req));
+    $r->post('/updates/{updateId}/undo', static fn(Request $req) => $get('tracking_controller')->undoUpdate($req));
     $r->post('/updates/{updateId}/correction-requests', static fn(Request $req) => $get('correction_controller')->submitRequest($req));
     $r->get('/updates/{updateId}/revisions', static fn(Request $req) => $get('correction_controller')->listRevisions($req));
     $r->get('/correction-requests', static fn(Request $req) => $get('correction_controller')->listRequests($req));

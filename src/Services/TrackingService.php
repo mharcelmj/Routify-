@@ -31,6 +31,8 @@ final class TrackingService
 
     /** Allowed forward clock skew (5 minutes) for event_time submissions. */
     private const MAX_FUTURE_SKEW_SECONDS = 300;
+    /** How long after logging a timekeeper may still undo their own event. */
+    public const UNDO_WINDOW_MINUTES = 30;
 
     public function __construct(
         private readonly TripRepository $trips,
@@ -234,6 +236,30 @@ final class TrackingService
             );
         }
 
+        // Checkpoint order: a timekeeper can only log an arrival once the bus has been logged
+        // leaving the previous checkpoint. Administrators may still backfill out of order.
+        if ($actor->isTimekeeper() && !$isOrigin && $eventType === 'arrival') {
+            $previousStop = null;
+            foreach ($stops as $stop) {
+                if ((int) $stop['sequence_order'] === $seq - 1) {
+                    $previousStop = $stop;
+                    break;
+                }
+            }
+            if (
+                $previousStop !== null
+                && $this->trackingUpdates->findByTripTerminalAndType($trip['id'], (string) $previousStop['terminal_id'], 'departure') === null
+            ) {
+                throw HttpException::conflict(sprintf(
+                    'Trip %s has not been logged leaving %s yet, so it cannot arrive at %s. Wait for the %s timekeeper to log the departure.',
+                    $trip['trip_code'],
+                    $previousStop['terminal_name'],
+                    $stopInfo['terminal_name'],
+                    $previousStop['terminal_name']
+                ));
+            }
+        }
+
         // Resolve event_time (default NOW() for live submissions; required for delayed submissions)
         $tz = new DateTimeZone(date_default_timezone_get() ?: 'Asia/Manila');
         $now = new DateTimeImmutable('now', $tz);
@@ -380,6 +406,153 @@ final class TrackingService
                 'previous_status' => $previousStatus,
                 'is_backfill' => $isBackfill,
                 'timeline' => $this->getTripTimeline($trip['id']),
+            ];
+        });
+    }
+
+    /**
+     * Undoes (removes) a checkpoint event that was logged by mistake.
+     *
+     * Only the trip's latest event can be undone, so the checkpoint chain stays consistent
+     * (undo the departure first, then the arrival). Timekeepers may undo events at their own
+     * terminal within UNDO_WINDOW_MINUTES of logging them; administrators may undo any latest event.
+     * Events with correction history keep their audit trail and must be fixed through a correction.
+     * The trip steps back to the previous checkpoint and ETAs are rebuilt via the observers.
+     *
+     * @return array<string, mixed>
+     */
+    public function undoUpdate(AuthContext $actor, string $updateId, string $reason, ?string $ipAddress): array
+    {
+        $update = $this->trackingUpdates->findById($updateId);
+        if ($update === null) {
+            throw HttpException::notFound('Tracking update not found.');
+        }
+
+        $trip = $this->trips->findById((string) $update['trip_id']);
+        if ($trip === null) {
+            throw HttpException::notFound('Trip not found.');
+        }
+
+        if ((string) $trip['status'] === 'cancelled') {
+            throw HttpException::conflict('This trip was cancelled; its checkpoint events can no longer be changed.');
+        }
+
+        if ($actor->isTimekeeper()) {
+            if ($actor->getAssignedTerminalId() !== (string) $update['terminal_id']) {
+                throw HttpException::forbidden('You can only undo events logged at your own terminal.');
+            }
+
+            $tz = new DateTimeZone(date_default_timezone_get() ?: 'Asia/Manila');
+            $recordedAt = new DateTimeImmutable((string) $update['recorded_at'], $tz);
+            $ageMinutes = ((new DateTimeImmutable('now', $tz))->getTimestamp() - $recordedAt->getTimestamp()) / 60;
+            if ($ageMinutes > self::UNDO_WINDOW_MINUTES) {
+                throw HttpException::conflict(sprintf(
+                    'Events can only be undone within %d minutes of logging. Ask an administrator, or send a correction request instead.',
+                    self::UNDO_WINDOW_MINUTES
+                ));
+            }
+        }
+
+        $furthest = $this->trackingUpdates->findFurthestForTrip((string) $trip['id']);
+        if ($furthest === null || $furthest['id'] !== $update['id']) {
+            throw HttpException::conflict(sprintf(
+                'Only the latest event of trip %s can be undone. The bus has already been logged further along the route%s.',
+                $trip['trip_code'],
+                $furthest !== null ? sprintf(' (%s %s)', $furthest['event_type'], $furthest['terminal_name']) : ''
+            ));
+        }
+
+        if ($this->trackingUpdates->countHistory($updateId) > 0) {
+            throw HttpException::conflict(
+                'This event has correction history, so it cannot be undone. Use a correction to change its time instead.'
+            );
+        }
+
+        $stops = $this->routes->getStops((string) $trip['route']['id']);
+        $maxSeq = 0;
+        foreach ($stops as $stop) {
+            $maxSeq = max($maxSeq, (int) $stop['sequence_order']);
+        }
+
+        $previousStatus = (string) $trip['status'];
+
+        return Database::transaction(function () use ($actor, $update, $trip, $reason, $maxSeq, $previousStatus, $ipAddress): array {
+            if (!$this->trackingUpdates->delete((string) $update['id'])) {
+                throw HttpException::notFound('Tracking update not found.');
+            }
+
+            // Re-derive progress from what remains.
+            $remaining = $this->trackingUpdates->listByTripId((string) $trip['id']);
+            $latest = null;
+            $originDeparture = null;
+            foreach ($remaining as $u) {
+                $seq = (int) $u['sequence_order'];
+                if ($seq === 1 && $u['event_type'] === 'departure') {
+                    $originDeparture = (string) $u['event_time'];
+                }
+                if (
+                    $latest === null
+                    || $seq > (int) $latest['sequence_order']
+                    || ($seq === (int) $latest['sequence_order'] && $u['event_type'] === 'departure')
+                ) {
+                    $latest = $u;
+                }
+            }
+
+            $hasActiveDelay = $this->delayReports->countActiveForTrip((string) $trip['id']) > 0;
+            if ($latest === null) {
+                $nextStatus = 'scheduled';
+            } elseif ((int) $latest['sequence_order'] === 1) {
+                $nextStatus = 'departed';
+            } elseif ($latest['event_type'] === 'arrival') {
+                $nextStatus = (int) $latest['sequence_order'] === $maxSeq ? 'completed' : 'arrived';
+            } else {
+                $nextStatus = 'in_transit';
+            }
+            if ($hasActiveDelay && $nextStatus !== 'completed') {
+                $nextStatus = 'delayed';
+            }
+
+            $this->trips->resetTrackingProgress(
+                (string) $trip['id'],
+                $nextStatus,
+                $latest !== null ? (string) $latest['terminal_id'] : null,
+                $originDeparture,
+                null
+            );
+
+            $this->trackingSubject->notify(new TrackingEvent(
+                eventType: TrackingEvent::TYPE_TRACKING_UNDONE,
+                tripId: (string) $trip['id'],
+                tripCode: (string) $trip['trip_code'],
+                summary: sprintf(
+                    'Undid %s at %s for trip %s (%s -> %s). Reason: %s',
+                    $update['event_type'],
+                    $update['terminal_name'],
+                    $trip['trip_code'],
+                    $previousStatus,
+                    $nextStatus,
+                    $reason
+                ),
+                actorUserId: $actor->id,
+                ipAddress: $ipAddress,
+                entityType: 'tracking_update',
+                entityId: (string) $update['id'],
+                oldValues: [
+                    'trip_status' => $previousStatus,
+                    'event_type' => $update['event_type'],
+                    'event_time' => $update['event_time'],
+                    'terminal_name' => $update['terminal_name'],
+                    'recorded_by' => $update['recorded_by']['full_name'] ?? null,
+                ],
+                newValues: ['trip_status' => $nextStatus, 'reason' => $reason]
+            ));
+
+            return [
+                'undone_update_id' => (string) $update['id'],
+                'trip_status' => $nextStatus,
+                'previous_status' => $previousStatus,
+                'timeline' => $this->getTripTimeline((string) $trip['id']),
             ];
         });
     }

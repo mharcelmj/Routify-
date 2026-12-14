@@ -29,6 +29,9 @@
                     <span class="realtime-dot"></span>
                     <span data-realtime-label>Connecting…</span>
                 </span>
+                <button type="button" class="btn btn-ghost btn-sm" data-bs-toggle="modal" data-bs-target="#fare-modal" title="Fare table">
+                    <i class="bi bi-cash-coin"></i><span class="d-none d-sm-inline">Fares</span>
+                </button>
                 <a href="login.html" class="btn btn-ghost btn-sm" title="Staff sign in">
                     <i class="bi bi-person-badge"></i><span class="d-none d-sm-inline">Staff</span>
                 </a>
@@ -84,6 +87,8 @@
                         </div>
                     </div>
 
+                    <div id="fare-strip" class="rt-fare-strip" hidden></div>
+
                     <div class="rt-finder-foot">
                         <span id="last-refreshed-label"><i class="bi bi-arrow-repeat me-1"></i>Loading…</span>
                         <button id="btn-refresh" type="button" class="btn btn-ghost btn-sm"><i class="bi bi-arrow-clockwise"></i>Refresh</button>
@@ -132,6 +137,52 @@
             <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
         </div>
         <div class="offcanvas-body" id="trip-drawer-body"></div>
+    </div>
+
+    <!-- Fare table -->
+    <div class="modal fade" id="fare-modal" tabindex="-1" aria-labelledby="fare-modal-title" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <div>
+                        <h2 class="modal-title fs-5" id="fare-modal-title"><i class="bi bi-cash-coin me-2"></i>Fare table</h2>
+                        <div class="rt-small rt-muted mt-1">Mati ⇄ Davao: <strong>₱450</strong> aircon · <strong>₱400</strong> non-aircon</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="d-flex flex-wrap align-items-end gap-3 mb-3">
+                        <div class="rt-fare-from">
+                            <label for="fare-from" class="form-label">Boarding at</label>
+                            <select id="fare-from" class="form-select"></select>
+                        </div>
+                        <div class="rt-callout is-success flex-grow-1 mb-0 py-2">
+                            <i class="bi bi-person-vcard"></i>
+                            <div><strong>20% off</strong> for students, PWDs and senior citizens with a valid ID.</div>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table rt-fare-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th rowspan="2">Going to</th>
+                                    <th colspan="2" class="text-center"><i class="bi bi-snow me-1"></i>Aircon</th>
+                                    <th colspan="2" class="text-center">Non-aircon</th>
+                                </tr>
+                                <tr>
+                                    <th class="text-end">Regular</th>
+                                    <th class="text-end">Discounted</th>
+                                    <th class="text-end">Regular</th>
+                                    <th class="text-end">Discounted</th>
+                                </tr>
+                            </thead>
+                            <tbody id="fare-rows"></tbody>
+                        </table>
+                    </div>
+                    <p class="rt-xs rt-subtle mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>Only the Mati–Davao fare is official. Fares between other terminals are estimates based on road distance, rounded to the nearest ₱5. Please confirm with the conductor.</p>
+                </div>
+            </div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

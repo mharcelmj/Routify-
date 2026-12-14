@@ -463,6 +463,36 @@ final class TripRepository
     }
 
     /**
+     * Sets the tracking progress exactly (no COALESCE), used when an event is undone
+     * and the trip must step back to its previous checkpoint.
+     */
+    public function resetTrackingProgress(
+        string $id,
+        string $status,
+        ?string $latestTerminalId,
+        ?string $actualDeparture,
+        ?string $actualArrival
+    ): void {
+        $sql = <<<'SQL'
+            UPDATE public.trips
+            SET status = :status,
+                latest_terminal_id = CAST(:latest_terminal_id AS UUID),
+                actual_departure = CAST(:actual_departure AS TIMESTAMPTZ),
+                actual_arrival = CAST(:actual_arrival AS TIMESTAMPTZ)
+            WHERE id = :id
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':id' => $id,
+            ':status' => $status,
+            ':latest_terminal_id' => $latestTerminalId,
+            ':actual_departure' => $actualDeparture,
+            ':actual_arrival' => $actualArrival,
+        ]);
+    }
+
+    /**
      * Updates only the trip's status (used for delay reporting / resolution).
      */
     public function updateStatusOnly(string $id, string $status): void

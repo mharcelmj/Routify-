@@ -306,13 +306,25 @@ final class TrackingUpdateRepository
                 dep.recorded_at AS departure_recorded_at,
                 dep.is_delayed_submission AS departure_is_delayed,
                 dep.has_been_corrected AS departure_corrected,
-                (SELECT COUNT(*) FROM public.delay_reports dr WHERE dr.trip_id = t.id AND dr.status = 'active') AS active_delay_count
+                (SELECT COUNT(*) FROM public.delay_reports dr WHERE dr.trip_id = t.id AND dr.status = 'active') AS active_delay_count,
+                prev_t.name AS previous_terminal_name,
+                (
+                    SELECT pu.event_time
+                    FROM public.tracking_updates pu
+                    WHERE pu.trip_id = t.id
+                      AND pu.terminal_id = prev_rt.terminal_id
+                      AND pu.event_type = 'departure'
+                    LIMIT 1
+                ) AS previous_departure_time
             FROM public.trips t
             JOIN public.daily_dispatches dd ON dd.id = t.daily_dispatch_id
             JOIN public.buses b ON b.id = dd.bus_id
             JOIN public.routes r ON r.id = t.route_id
             JOIN public.route_terminals rt ON rt.route_id = t.route_id
             LEFT JOIN public.terminals lt ON lt.id = t.latest_terminal_id
+            LEFT JOIN public.route_terminals prev_rt
+                ON prev_rt.route_id = t.route_id AND prev_rt.sequence_order = rt.sequence_order - 1
+            LEFT JOIN public.terminals prev_t ON prev_t.id = prev_rt.terminal_id
             LEFT JOIN public.tracking_updates arr
                 ON arr.trip_id = t.id AND arr.terminal_id = rt.terminal_id AND arr.event_type = 'arrival'
             LEFT JOIN public.tracking_updates dep
@@ -337,10 +349,12 @@ final class TrackingUpdateRepository
             $hasArrival = $row['arrival_update_id'] !== null;
             $hasDeparture = $row['departure_update_id'] !== null;
             $isTerminalState = in_array((string) $row['status'], ['completed', 'cancelled'], true);
+            // The bus must have left the previous checkpoint before it can arrive here.
+            $previousDeparted = $isOrigin || $row['previous_departure_time'] !== null;
 
             $allowedActions = [];
             if (!$isTerminalState) {
-                if (!$isOrigin && !$hasArrival) {
+                if (!$isOrigin && !$hasArrival && $previousDeparted) {
                     $allowedActions[] = 'arrival';
                 }
                 if (!$isDestination && !$hasDeparture && ($isOrigin || $hasArrival)) {
@@ -392,6 +406,11 @@ final class TrackingUpdateRepository
                     'has_been_corrected' => PgHelper::toBool($row['departure_corrected']),
                 ] : null,
                 'active_delay_count' => (int) ($row['active_delay_count'] ?? 0),
+                'previous_checkpoint' => $isOrigin ? null : [
+                    'terminal_name' => $row['previous_terminal_name'] !== null ? (string) $row['previous_terminal_name'] : null,
+                    'departed' => $previousDeparted,
+                    'departure_time' => $row['previous_departure_time'] !== null ? (string) $row['previous_departure_time'] : null,
+                ],
                 'allowed_actions' => $allowedActions,
             ];
         }
@@ -488,6 +507,31 @@ final class TrackingUpdateRepository
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
+    /**
+     * Number of correction requests / revisions that reference a tracking update.
+     * Such updates have an audit history and are not removed by an undo.
+     */
+    public function countHistory(string $id): int
+    {
+        $sql = <<<'SQL'
+            SELECT
+                (SELECT COUNT(*) FROM public.tracking_correction_requests WHERE tracking_update_id = :id1)
+              + (SELECT COUNT(*) FROM public.tracking_update_revisions WHERE tracking_update_id = :id2)
+        SQL;
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':id1' => $id, ':id2' => $id]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function delete(string $id): bool
+    {
+        $stmt = $this->db->prepare('DELETE FROM public.tracking_updates WHERE id = :id RETURNING id');
+        $stmt->execute([':id' => $id]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     private function hydrate(array $row): array
     {
         return [

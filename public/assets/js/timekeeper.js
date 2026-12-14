@@ -38,6 +38,7 @@ let delayItems = [];
 let correctionItems = [];
 let realtimeDebounce = null;
 let loading = false;
+const UNDO_WINDOW_MINUTES = 30; // matches TrackingService::UNDO_WINDOW_MINUTES
 
 let recordModal, delayModal, correctionModal, timelineModal, changePwModal;
 
@@ -344,6 +345,16 @@ function isFinished(t) {
     return t.status === 'completed' || t.status === 'cancelled';
 }
 
+/**
+ * A bus shows up here only once it has been logged leaving the previous checkpoint
+ * (or if it starts here, or something was already logged here).
+ */
+function isVisibleHere(t) {
+    if (t.checkpoint.is_origin) return true;
+    if (t.recorded_arrival || t.recorded_departure) return true;
+    return Boolean(t.previous_checkpoint?.departed);
+}
+
 /** here | next | done */
 function tripGroup(t) {
     if (isFinished(t)) return 'done';
@@ -353,8 +364,9 @@ function tripGroup(t) {
 }
 
 function renderStats() {
-    const here = queueTrips.filter((t) => tripGroup(t) === 'here').length;
-    const next = queueTrips.filter((t) => tripGroup(t) === 'next').length;
+    const visible = queueTrips.filter(isVisibleHere);
+    const here = visible.filter((t) => tripGroup(t) === 'here').length;
+    const next = visible.filter((t) => tripGroup(t) === 'next').length;
     const logged = queueTrips.reduce((n, t) => n + (t.recorded_arrival ? 1 : 0) + (t.recorded_departure ? 1 : 0), 0);
     const activeDelays = delayItems.filter((d) => d.status === 'active').length;
     const pendingCorr = correctionItems.filter((c) => c.status === 'pending').length;
@@ -369,6 +381,16 @@ function renderStats() {
 
 function renderQueue() {
     const root = $('queue-list');
+    const visible = queueTrips.filter(isVisibleHere);
+    const hidden = queueTrips.filter((t) => !isVisibleHere(t) && !isFinished(t));
+    const prevNames = [...new Set(hidden.map((t) => t.previous_checkpoint?.terminal_name).filter(Boolean))];
+    const hiddenNote = hidden.length
+        ? `<div class="rt-callout is-info"><i class="bi bi-hourglass-split"></i><div><strong>${hidden.length} more ${hidden.length === 1 ? 'bus is' : 'buses are'} on the way.</strong> ${hidden.length === 1 ? 'It appears' : 'They appear'} here once the ${escapeHtml(prevNames.join(' / ') || 'previous')} timekeeper logs ${hidden.length === 1 ? 'its' : 'their'} departure.</div></div>`
+        : '';
+    if (visible.length === 0 && queueTrips.length > 0) {
+        root.innerHTML = hiddenNote || `<div class="rt-card">${emptyState({ icon: 'bi-check2-all', title: 'Nothing to log right now', text: 'No bus is heading to your terminal yet.' })}</div>`;
+        return;
+    }
     if (queueTrips.length === 0) {
         root.innerHTML = `<div class="rt-card">${emptyState({
             icon: 'bi-calendar-x',
@@ -385,7 +407,7 @@ function renderQueue() {
     ];
 
     root.innerHTML = groups.map((g) => {
-        let trips = queueTrips.filter((t) => tripGroup(t) === g.key);
+        let trips = visible.filter((t) => tripGroup(t) === g.key);
         if (g.key === 'next') trips = [...trips].sort((a, b) => dueKey(a) - dueKey(b));
         if (trips.length === 0) return '';
         return `
@@ -396,7 +418,7 @@ function renderQueue() {
                 </div>
                 <div class="rt-tk-list">${trips.map(renderTripCard).join('')}</div>
             </section>`;
-    }).join('');
+    }).join('') + hiddenNote;
 }
 
 /** Sort key: expected time at this terminal, else scheduled departure from the origin. */
@@ -406,8 +428,20 @@ function dueKey(t) {
     return Date.parse(est?.time || t.scheduled_departure) || 0;
 }
 
+/** The event a timekeeper may undo: the latest one at this terminal, within the undo window. */
+function undoableUpdate(t) {
+    const myName = currentUser.assigned_terminal?.name;
+    if (isFinished(t) && t.status === 'cancelled') return null;
+    if (t.latest_terminal_name && myName && t.latest_terminal_name !== myName) return null;
+    const u = t.recorded_departure || t.recorded_arrival;
+    if (!u) return null;
+    const ageMin = (Date.now() - new Date(u.recorded_at).getTime()) / 60000;
+    return ageMin <= UNDO_WINDOW_MINUTES ? u : null;
+}
+
 function loggedChip(update, label, trip) {
     if (!update) return '';
+    const canUndo = undoableUpdate(trip)?.id === update.id;
     const flags = [
         update.is_delayed_submission ? '<span class="rt-tl-flag" title="Logged late">Late</span>' : '',
         update.has_been_corrected ? '<span class="rt-tl-flag is-info" title="Time was corrected">Corrected</span>' : '',
@@ -422,6 +456,11 @@ function loggedChip(update, label, trip) {
                 data-event-time="${escapeHtml(update.event_time)}" title="Request a correction" aria-label="Request a correction for this ${label.toLowerCase()}">
                 <i class="bi bi-pencil"></i>
             </button>
+            ${canUndo ? `<button type="button" class="btn btn-ghost is-undo" data-action="undo" data-update-id="${escapeHtml(update.id)}"
+                data-event-label="${escapeHtml(`${label} · Bus ${trip.bus.bus_number} · ${trip.trip_code}`)}"
+                title="Undo — logged by mistake" aria-label="Undo this ${label.toLowerCase()}">
+                <i class="bi bi-arrow-counterclockwise"></i>
+            </button>` : ''}
         </span>`;
 }
 
@@ -449,9 +488,12 @@ function renderTripCard(t) {
         ? 'Origin (first stop)'
         : (cp.is_destination ? `Destination (stop ${cp.sequence_order})` : `Stop ${cp.sequence_order} of ${cp.max_sequence_order}`);
 
-    const last = t.latest_terminal_name
-        ? `<span><i class="bi bi-broadcast"></i>Last report <strong>${escapeHtml(t.latest_terminal_name)}</strong></span>`
-        : '<span><i class="bi bi-broadcast"></i>Not departed yet</span>';
+    const prev = t.previous_checkpoint;
+    const last = prev?.departed && prev.departure_time && !t.recorded_arrival
+        ? `<span><i class="bi bi-box-arrow-up-right"></i>Left ${escapeHtml(prev.terminal_name || 'previous stop')} at <strong>${escapeHtml(formatTime(prev.departure_time))}</strong></span>`
+        : (t.latest_terminal_name
+            ? `<span><i class="bi bi-broadcast"></i>Last report <strong>${escapeHtml(t.latest_terminal_name)}</strong></span>`
+            : '<span><i class="bi bi-broadcast"></i>Not departed yet</span>');
 
     const big = [];
     if (t.allowed_actions.includes('arrival')) {
@@ -552,6 +594,27 @@ function handleQueueAction(btn) {
         correctionModal.show();
     } else if (action === 'timeline') {
         openTimeline(tripId);
+    } else if (action === 'undo') {
+        undoEvent(btn.getAttribute('data-update-id'), btn.getAttribute('data-event-label'));
+    }
+}
+
+async function undoEvent(updateId, label) {
+    const res = await confirmDialog({
+        title: 'Undo this event?',
+        bodyHtml: `<div class="rt-confirm-summary mb-2"><span class="rt-fw-600 rt-ink">${escapeHtml(label || '')}</span></div>
+            <p class="mb-0 rt-small rt-muted">Use this if you pressed the button by mistake. The event is removed, the bus goes back to its previous status and passengers' times update. You can undo within ${UNDO_WINDOW_MINUTES} minutes; after that, send a correction request.</p>`,
+        confirmLabel: 'Undo event',
+        tone: 'danger',
+        input: { label: 'Why are you undoing it?', placeholder: 'e.g. Pressed Arrived for the wrong bus', required: true, minLength: 3 },
+    });
+    if (!res) return;
+    try {
+        await apiRequest(`/tracking/updates/${encodeURIComponent(updateId)}/undo`, { method: 'POST', body: { reason: res.text } });
+        showToast('Event undone.');
+        await refreshAll({ silent: true });
+    } catch (err) {
+        showToast(formatErrorDetails(err), 'danger');
     }
 }
 
