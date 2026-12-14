@@ -70,6 +70,7 @@ final class DailyScheduleService
     /** @var array<string, array> */
     private array $routeCache = [];
     private float $deadline = 0.0;
+    private ?string $lastSlotError = null;
 
     public function __construct(
         private readonly PDO $db,
@@ -117,13 +118,46 @@ final class DailyScheduleService
             }
             $now = $at ?? new DateTimeImmutable('now', $this->tz());
             $today = $now->format('Y-m-d');
-            $this->fillDay($actor, $today);
-            $this->advanceDay($actor, $today, $now);
+            foreach (['fillDay', 'advanceDay'] as $phase) {
+                try {
+                    $phase === 'fillDay' ? $this->fillDay($actor, $today) : $this->advanceDay($actor, $today, $now);
+                } catch (Throwable $e) {
+                    if ($this->db->inTransaction()) {
+                        $this->db->rollBack();
+                    }
+                    $this->reportProblem($actor, $e->getMessage());
+                }
+            }
         } catch (Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
             }
             error_log('[daily-schedule] ' . $e->getMessage());
+        }
+    }
+
+    /** Writes a problem to the Audit Logs (at most once every 10 minutes) and the server log. */
+    private function reportProblem(AuthContext $actor, string $message): void
+    {
+        error_log('[daily-schedule] ' . $message);
+        $stamp = sys_get_temp_dir() . '/routify-daily-schedule-error.stamp';
+        $last = @filemtime($stamp);
+        if ($last !== false && time() - $last < 600) {
+            return;
+        }
+        @touch($stamp);
+        try {
+            $this->activityLogs->record(
+                $actor->id,
+                'daily_schedule.error',
+                'daily_schedule',
+                null,
+                'Automatic schedule problem: ' . mb_substr($message, 0, 400),
+                null,
+                null,
+                null
+            );
+        } catch (Throwable) {
         }
     }
 
@@ -143,10 +177,6 @@ final class DailyScheduleService
             if ($stmt->fetchColumn()) {
                 return null;
             }
-            $first = $this->db->prepare('SELECT 1 FROM public.activity_logs WHERE action = :a LIMIT 1');
-            $first->execute([':a' => self::LOG_ACTION]);
-            $isFirstEver = !$first->fetchColumn();
-
             $this->activityLogs->record(
                 $actor->id,
                 self::LOG_ACTION,
@@ -158,23 +188,56 @@ final class DailyScheduleService
                 null
             );
 
-            return ['first' => $isFirstEver];
+            return ['new' => true];
         });
 
-        if ($claim !== null) {
-            if ($claim['first']) {
-                $this->clearDate($actor, $date);
-            }
+        // One-time switch-over: replace the trips that were on the day before the timetable
+        // took over. Retried on every request until it has succeeded once.
+        $switchedOver = false;
+        if (!$this->everLogged('daily_schedule.replaced_day')) {
+            $this->clearDate($actor, $date);
+            $switchedOver = true;
+        }
+        if ($claim !== null || $switchedOver) {
             $this->fillMissingSegmentTimes();
-        } elseif ($this->dayLogged(self::DONE_ACTION, $date)) {
+        }
+        if (!$switchedOver && $this->dayLogged(self::DONE_ACTION, $date) && $this->timetableTripCount($date) > 0) {
             return;
         }
 
         $routeIds = $this->db->query('SELECT id FROM public.routes WHERE is_active = true ORDER BY route_code')
             ->fetchAll(PDO::FETCH_COLUMN);
-        if ($this->scheduleDay($actor, $date, array_map('strval', $routeIds))) {
-            $this->activityLogs->record($actor->id, self::DONE_ACTION, 'daily_schedule', $this->dayUuid($date), "Daily timetable for {$date} is complete.", null, ['operating_date' => $date], null);
+        if (!$this->scheduleDay($actor, $date, array_map('strval', $routeIds))) {
+            return; // ran out of time; continues on the next request
         }
+        if ($this->timetableTripCount($date) === 0) {
+            $this->reportProblem($actor, sprintf(
+                'No trips could be scheduled for %s. %s',
+                $date,
+                $this->lastSlotError ?? 'Check that there are active routes, active buses (status Active) without a dispatch that day, and active drivers.'
+            ));
+            return;
+        }
+        if (!$this->dayLogged(self::DONE_ACTION, $date)) {
+            $this->activityLogs->record($actor->id, self::DONE_ACTION, 'daily_schedule', $this->dayUuid($date), sprintf('Daily timetable for %s is complete (%d trips).', $date, $this->timetableTripCount($date)), null, ['operating_date' => $date], null);
+        }
+    }
+
+    private function everLogged(string $action): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM public.activity_logs WHERE action = :a LIMIT 1');
+        $stmt->execute([':a' => $action]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    private function timetableTripCount(string $date): int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*) FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+             WHERE d.operating_date = :d AND d.remarks LIKE :m AND t.status <> 'cancelled'"
+        );
+        $stmt->execute([':d' => $date, ':m' => self::REMARKS . '%']);
+        return (int) $stmt->fetchColumn();
     }
 
     private function dayLogged(string $action, string $date): bool
@@ -222,6 +285,9 @@ final class DailyScheduleService
         usort($slots, static fn(array $a, array $b): int => [$a['start'], $a['route_id']] <=> [$b['start'], $b['route_id']]);
 
         $pairs = $this->busDriverPairs($date);
+        if ($pairs === []) {
+            $this->lastSlotError = 'Every active bus already has a dispatch on this date, or no active driver is free.';
+        }
         $busy = $this->tripsOnDate($date);
         // Where each bus will be next, and from when (null = not used yet today).
         $state = [];
@@ -234,7 +300,8 @@ final class DailyScheduleService
             if ($this->outOfTime()) {
                 return false;
             }
-            if ($this->routeHasTripAt($slot['route_id'], $slot['start'])) {
+            // Another trip already leaves this terminal within the hour (earlier run, or an admin).
+            if ($this->trips->findOriginDepartureConflict($slot['from'], $slot['start']->format(DATE_ATOM), TripService::MIN_DEPARTURE_GAP_MINUTES) !== null) {
                 // Already scheduled (earlier request, or by an admin): remember where that bus ends up.
                 $this->noteExistingTrip($state, $slot);
                 continue;
@@ -273,7 +340,11 @@ final class DailyScheduleService
                 });
                 $busy[] = ['bus_id' => $chosen['bus_id'], 'driver_id' => $chosen['driver_id'], 'start' => $slot['start'], 'end' => $slot['end']];
                 $state[$chosen['bus_id']] = ['terminal' => $slot['to'], 'free' => $slot['end']->add($gap)];
-            } catch (HttpException $e) {
+            } catch (Throwable $e) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+                $this->lastSlotError = 'Last error: ' . $e->getMessage();
                 error_log('[daily-schedule] slot ' . $slot['start']->format('H:i') . ': ' . $e->getMessage());
             }
         }
@@ -291,8 +362,8 @@ final class DailyScheduleService
         );
         $stmt->execute([
             ':r' => $slot['route_id'],
-            ':a' => $slot['start']->sub(new DateInterval('PT20M'))->format(DATE_ATOM),
-            ':b' => $slot['start']->add(new DateInterval('PT20M'))->format(DATE_ATOM),
+            ':a' => $slot['start']->sub(new DateInterval('PT59M'))->format(DATE_ATOM),
+            ':b' => $slot['start']->add(new DateInterval('PT59M'))->format(DATE_ATOM),
         ]);
         $busId = $stmt->fetchColumn();
         if (is_string($busId) && array_key_exists($busId, $state)) {
@@ -525,62 +596,78 @@ final class DailyScheduleService
        Helpers
        ------------------------------------------------------------------ */
 
-    /** First-run switch-over: removes the trips already on the date (or cancels ones that can't be removed). */
+    /**
+     * First-run switch-over: removes the trips already on the date. Each trip is handled on its
+     * own; one that the database will not let go of (e.g. append-only correction history) is
+     * cancelled instead, so it no longer holds its bus.
+     */
     private function clearDate(AuthContext $actor, string $date): void
     {
-        Database::transaction(function () use ($actor, $date): void {
-            $stmt = $this->db->prepare(
-                'SELECT t.id FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id WHERE d.operating_date = :d'
-            );
-            $stmt->execute([':d' => $date]);
-            $tripIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        $stmt = $this->db->prepare(
+            "SELECT t.id FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+             WHERE d.operating_date = :d AND t.status <> 'cancelled' AND (d.remarks IS NULL OR d.remarks NOT LIKE :m)"
+        );
+        $stmt->execute([':d' => $date, ':m' => self::REMARKS . '%']);
+        $tripIds = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
 
-            $keep = [];
-            foreach ($tripIds as $id) {
-                $rev = $this->db->prepare(
-                    'SELECT 1 FROM public.tracking_update_revisions r JOIN public.tracking_updates u ON u.id = r.tracking_update_id WHERE u.trip_id = :t LIMIT 1'
-                );
-                $rev->execute([':t' => $id]);
-                if ($rev->fetchColumn()) {
-                    $keep[] = $id; // correction history is append-only: cancel instead of deleting
-                    continue;
+        $removed = 0;
+        $cancelled = 0;
+        foreach ($tripIds as $id) {
+            try {
+                Database::transaction(function () use ($id): void {
+                    foreach ([
+                        'DELETE FROM public.tracking_correction_requests WHERE tracking_update_id IN (SELECT id FROM public.tracking_updates WHERE trip_id = :t)',
+                        'DELETE FROM public.tracking_updates WHERE trip_id = :t',
+                        'DELETE FROM public.delay_reports WHERE trip_id = :t',
+                        'DELETE FROM public.trips WHERE id = :t',
+                    ] as $sql) {
+                        $this->db->prepare($sql)->execute([':t' => $id]);
+                    }
+                });
+                $removed++;
+            } catch (Throwable) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
                 }
-                foreach ([
-                    'DELETE FROM public.tracking_correction_requests WHERE tracking_update_id IN (SELECT id FROM public.tracking_updates WHERE trip_id = :t)',
-                    'DELETE FROM public.tracking_updates WHERE trip_id = :t',
-                    'DELETE FROM public.delay_reports WHERE trip_id = :t',
-                    'DELETE FROM public.trips WHERE id = :t',
-                ] as $sql) {
-                    $this->db->prepare($sql)->execute([':t' => $id]);
+                Database::transaction(function () use ($actor, $id): void {
+                    $this->db->prepare(
+                        "UPDATE public.trips SET status = 'cancelled', cancellation_reason = 'Replaced by the regular daily schedule.',
+                             cancelled_by = :u, cancelled_at = NOW() WHERE id = :t"
+                    )->execute([':u' => $actor->id, ':t' => $id]);
+                    $this->db->prepare('DELETE FROM public.public_tracking_feed WHERE trip_id = :t')->execute([':t' => $id]);
+                });
+                $cancelled++;
+            }
+        }
+
+        // Free the buses: remove the day's hand-made dispatches (or cancel those that still hold trips).
+        $disp = $this->db->prepare(
+            "SELECT id FROM public.daily_dispatches WHERE operating_date = :d AND status <> 'cancelled' AND (remarks IS NULL OR remarks NOT LIKE :m)"
+        );
+        $disp->execute([':d' => $date, ':m' => self::REMARKS . '%']);
+        foreach ($disp->fetchAll(PDO::FETCH_COLUMN) as $dispatchId) {
+            try {
+                Database::transaction(function () use ($dispatchId): void {
+                    $this->db->prepare('DELETE FROM public.daily_dispatches WHERE id = :id')->execute([':id' => $dispatchId]);
+                });
+            } catch (Throwable) {
+                if ($this->db->inTransaction()) {
+                    $this->db->rollBack();
                 }
+                $this->db->prepare("UPDATE public.daily_dispatches SET status = 'cancelled' WHERE id = :id")->execute([':id' => $dispatchId]);
             }
-            foreach ($keep as $id) {
-                $this->db->prepare(
-                    "UPDATE public.trips SET status = 'cancelled', cancellation_reason = 'Replaced by the regular daily schedule.',
-                         cancelled_by = :u, cancelled_at = NOW() WHERE id = :t"
-                )->execute([':u' => $actor->id, ':t' => $id]);
-                $this->db->prepare('DELETE FROM public.public_tracking_feed WHERE trip_id = :t')->execute([':t' => $id]);
-            }
+        }
 
-            $this->db->prepare(
-                "DELETE FROM public.daily_dispatches d WHERE d.operating_date = :d
-                   AND NOT EXISTS (SELECT 1 FROM public.trips t WHERE t.daily_dispatch_id = d.id)"
-            )->execute([':d' => $date]);
-            $this->db->prepare(
-                "UPDATE public.daily_dispatches SET status = 'cancelled' WHERE operating_date = :d AND status <> 'cancelled'"
-            )->execute([':d' => $date]);
-
-            $this->activityLogs->record(
-                $actor->id,
-                'daily_schedule.replaced_day',
-                'daily_schedule',
-                $this->dayUuid($date),
-                sprintf('Replaced %d existing trip(s) on %s with the regular daily schedule.', count($tripIds), $date),
-                ['trip_ids' => $tripIds],
-                null,
-                null
-            );
-        });
+        $this->activityLogs->record(
+            $actor->id,
+            'daily_schedule.replaced_day',
+            'daily_schedule',
+            $this->dayUuid($date),
+            sprintf('Switched %s to the regular daily schedule: removed %d earlier trip(s), cancelled %d.', $date, $removed, $cancelled),
+            ['trip_ids' => $tripIds],
+            null,
+            null
+        );
     }
 
     /** Fills in travel times that an admin has not configured yet (configured values are kept). */
@@ -635,20 +722,6 @@ final class DailyScheduleService
         }
 
         return $this->routeCache[$routeId] = ['stops' => $stops, 'minutes' => $minutes];
-    }
-
-    private function routeHasTripAt(string $routeId, DateTimeImmutable $slot): bool
-    {
-        $stmt = $this->db->prepare(
-            "SELECT 1 FROM public.trips WHERE route_id = :r AND status <> 'cancelled'
-               AND scheduled_departure BETWEEN CAST(:a AS TIMESTAMPTZ) AND CAST(:b AS TIMESTAMPTZ) LIMIT 1"
-        );
-        $stmt->execute([
-            ':r' => $routeId,
-            ':a' => $slot->sub(new DateInterval('PT20M'))->format(DATE_ATOM),
-            ':b' => $slot->add(new DateInterval('PT20M'))->format(DATE_ATOM),
-        ]);
-        return (bool) $stmt->fetchColumn();
     }
 
     /** @return list<array{bus_id: string, driver_id: string}> */

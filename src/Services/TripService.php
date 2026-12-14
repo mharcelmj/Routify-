@@ -156,6 +156,7 @@ final class TripService
             $this->assertValidDrivers($primaryDriverId, $reliefDriverIds);
 
             // Overlap checks (bus + drivers)
+            $this->assertOriginSpacing($route, $payload['scheduled_departure'], null);
             $this->assertNoBusConflict($busId, $payload['scheduled_departure'], $expectedArrival, null);
             $this->assertNoDriverConflicts(
                 array_merge([$primaryDriverId], $reliefDriverIds),
@@ -263,6 +264,7 @@ final class TripService
         }
 
         $busId = (string) $existing['bus']['id'];
+        $this->assertOriginSpacing($route, $payload['scheduled_departure'], $id);
         $this->assertNoBusConflict($busId, $payload['scheduled_departure'], $expectedArrival, $id);
 
         $assignedDriverIds = array_map(
@@ -556,6 +558,42 @@ final class TripService
                 ['fields' => ['scheduled_departure' => ["Departure date must fall on operating_date {$operatingDate}."]]]
             );
         }
+    }
+
+    /** Minimum time between two departures from the same starting terminal. */
+    public const MIN_DEPARTURE_GAP_MINUTES = 60;
+
+    /**
+     * Buses leaving the same starting terminal must be at least an hour apart.
+     */
+    private function assertOriginSpacing(array $route, string $scheduledDeparture, ?string $excludeTripId): void
+    {
+        $origin = $route['stops'][0]['terminal_id'] ?? null;
+        if ($origin === null) {
+            return;
+        }
+        $conflict = $this->trips->findOriginDepartureConflict(
+            (string) $origin,
+            $scheduledDeparture,
+            self::MIN_DEPARTURE_GAP_MINUTES,
+            $excludeTripId
+        );
+        if ($conflict === null) {
+            return;
+        }
+        $tz = new DateTimeZone(date_default_timezone_get() ?: 'Asia/Manila');
+        $other = (new DateTimeImmutable((string) $conflict['scheduled_departure']))->setTimezone($tz);
+        throw HttpException::conflict(
+            sprintf(
+                'Trip %s already leaves %s at %s. Departures from the same terminal must be at least 1 hour apart; pick %s or later, or %s or earlier.',
+                $conflict['trip_code'],
+                $conflict['terminal_name'],
+                $other->format('g:i A'),
+                $other->modify('+1 hour')->format('g:i A'),
+                $other->modify('-1 hour')->format('g:i A')
+            ),
+            ['fields' => ['scheduled_departure' => ['Must be at least 1 hour from other departures at this terminal.']], 'conflicting_trip_code' => $conflict['trip_code']]
+        );
     }
 
     private function assertNoBusConflict(
