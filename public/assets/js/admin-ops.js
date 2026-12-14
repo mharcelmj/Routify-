@@ -291,21 +291,25 @@ export function createAdminOpsModule(ctx) {
         let made = 0;
         let skipped = 0;
         const errors = [];
+        const reasons = [];
         showToast('Generating sample trips…', 'info');
         for (const r of routes) {
             try {
                 const res = await apiRequest('/admin/sample-data', { method: 'POST', body: { operating_date: date, route_id: r.id } });
                 made += res.data?.created_trips || 0;
                 skipped += res.data?.skipped_slots || 0;
+                if (res.data?.skip_reason) reasons.push(`${r.route_code}: ${res.data.skip_reason}`);
             } catch (err) {
                 errors.push(`${r.route_code}: ${formatErrorDetails(err)}`);
             }
         }
         if (errors.length) showToast(errors.join(' · '), 'danger');
         if (!made && !errors.length) {
-            showToast(skipped
-                ? `No sample trips were created for ${formatLongDate(date)}: every active bus already has a real dispatch that day, or no active driver is free. Pick another date (e.g. tomorrow), or add more buses/drivers.`
-                : 'No sample trips were created. Check that at least one route is active and has its stops set up.', 'warning');
+            showToast(!routes.length
+                ? 'No sample trips were created: there are no active routes.'
+                : `No sample trips were created for ${formatLongDate(date)}.${reasons.length ? ` Reason — ${reasons.join(' · ')}` : ''}`, 'warning');
+        } else if (made && reasons.length) {
+            showToast(`Some hours were left empty. ${reasons.join(' · ')}`, 'warning');
         }
         if (made) showToast(`Created ${made} sample trip${made === 1 ? '' : 's'}${skipped ? `. ${skipped} hourly slot${skipped === 1 ? ' was' : 's were'} left empty because no bus was free` : ''}.`, skipped ? 'warning' : 'success');
         await load({ silent: true });

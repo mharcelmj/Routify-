@@ -62,7 +62,7 @@ final class SampleDataService
     /**
      * Creates hourly sample trips for one route on one operating date.
      *
-     * @return array{route_code: string, created_trips: int, skipped_slots: int, operating_date: string}
+     * @return array{route_code: string, created_trips: int, skipped_slots: int, skip_reason: ?string, operating_date: string}
      */
     public function generateForRoute(AuthContext $actor, string $operatingDate, string $routeId, ?string $ipAddress): array
     {
@@ -94,6 +94,7 @@ final class SampleDataService
 
         $created = 0;
         $skipped = 0;
+        $skipReason = null;
         $delayAdded = false;
 
         $slot = new DateTimeImmutable("{$operatingDate} " . self::FIRST_DEPARTURE, $tz);
@@ -105,6 +106,7 @@ final class SampleDataService
             $pair = $this->pickFreePair($pairs, $existingTrips, $slot, $plannedArrival);
             if ($pair === null) {
                 $skipped++;
+                $skipReason ??= 'No bus and driver were free at that hour.';
                 continue;
             }
 
@@ -155,6 +157,7 @@ final class SampleDataService
             } catch (HttpException $e) {
                 // A conflicting real trip or driver schedule: leave that slot empty.
                 $skipped++;
+                $skipReason ??= $e->getMessage();
             }
         }
 
@@ -173,6 +176,7 @@ final class SampleDataService
             'route_code' => (string) $route['route_code'],
             'created_trips' => $created,
             'skipped_slots' => $skipped,
+            'skip_reason' => $skipReason,
             'operating_date' => $operatingDate,
         ];
     }
