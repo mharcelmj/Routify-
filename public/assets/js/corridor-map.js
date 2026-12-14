@@ -287,11 +287,11 @@ export function legendHtml({ showSelected = true } = {}) {
         </div>`;
 }
 
-export function bindLegend(root) {
+export function bindLegend(root, { collapsed = false } = {}) {
     const legend = root.querySelector('[data-legend]');
     const btn = legend?.querySelector('[data-legend-toggle]');
     if (!legend || !btn) return;
-    if (window.matchMedia('(max-width: 767.98px)').matches) {
+    if (collapsed || window.matchMedia('(max-width: 767.98px)').matches) {
         legend.classList.add('is-collapsed');
         btn.setAttribute('aria-expanded', 'false');
     }

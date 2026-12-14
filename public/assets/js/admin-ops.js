@@ -1,699 +1,640 @@
 /**
- * Admin Operations & Governance Module:
- * - Daily Dispatches & Trip Scheduling (create, cancel, personnel, timeline)
- * - Tracking Governance (correction approvals/rejections, delays, delayed submissions)
- * - Announcements CRUD & Publish/Archive
- * - Reports & Audit Logs
+ * Admin › Dispatches & Trips
+ * - Trips table (search, filter, sort, pagination) with live ETA/last report
+ *   merged from the public tracking feed
+ * - Daily dispatches table (complete / cancel)
+ * - Schedule-a-trip and new-dispatch modals
+ * - Trip drawer: details, checkpoint timeline, direct time corrections,
+ *   delay reports and cancellation
  */
 
 import {
     apiRequest,
     escapeHtml,
-    formatCategoryLabel,
     formatDateTime,
+    formatDuration,
     formatErrorDetails,
+    formatLongDate,
     formatTime,
     localDateTimeInputToIso,
+    minutesBetween,
     renderBusTypeBadge,
+    renderPlate,
     renderStatusBadge,
     showToast,
     todayLocalDate,
     toLocalDateTimeInputValue,
 } from './api.js';
+import { bindTabs, confirmDialog, createTable, errorState, skeletonBlock, withBusy } from './ui.js';
+import { arrivalEstimate, describeLastReport } from './tracking-model.js';
+import { feedIndex, fetchFeed, routeArrow, routeArrowText, setCount, statTile, statusGroup } from './admin-shared.js';
 
-export function createAdminOpsModule({ openModal, closeModal, onDataMutated }) {
-    // ------------------------------------------------------------------------
-    // Dispatches & Trips
-    // ------------------------------------------------------------------------
-    async function loadDispatchesAndTrips() {
-        const date = document.getElementById('ops-date').value || todayLocalDate();
-        const [tripsRes, dispatchesRes] = await Promise.all([
-            apiRequest(`/admin/trips?operating_date=${encodeURIComponent(date)}&per_page=100`),
-            apiRequest(`/admin/dispatches?operating_date=${encodeURIComponent(date)}&per_page=100`),
-        ]);
+const STATUS_ORDER = { delayed: 0, in_transit: 1, departed: 1, arrived: 2, scheduled: 3, completed: 4, cancelled: 5 };
 
-        renderTripsTable(tripsRes.data || []);
-        renderDispatchesTable(dispatchesRes.data || []);
+export function createAdminOpsModule(ctx) {
+    const dateInput = document.getElementById('ops-date');
+    dateInput.value = todayLocalDate();
+    dateInput.addEventListener('change', () => load());
+    document.getElementById('btn-new-dispatch').addEventListener('click', () => openCreateDispatchModal());
+    document.getElementById('btn-new-trip').addEventListener('click', () => openCreateTripModal());
+    bindTabs(document.getElementById('ops-tabs'));
+
+    const drawerEl = document.getElementById('trip-drawer');
+    const drawer = window.bootstrap.Offcanvas.getOrCreateInstance(drawerEl);
+    let drawerTripId = null;
+    drawerEl.addEventListener('hidden.bs.offcanvas', () => { drawerTripId = null; });
+
+    let feedById = new Map();
+
+    const tripsTable = createTable(document.getElementById('ops-pane-trips'), {
+        colspan: 7,
+        pageSize: 20,
+        countNoun: 'trips',
+        empty: { icon: 'bi-calendar2-x', title: 'No trips on this date', text: 'Use “Schedule a trip” to add one.' },
+        searchText: (t) => [t.trip_code, t.bus.bus_number, t.bus.plate_number, t.primary_driver?.full_name, t.route.name].join(' '),
+        filters: {
+            route: (t, v) => t.route.route_code === v,
+            status: (t, v) => statusGroup(t.status) === v,
+        },
+        sorters: {
+            code: (t) => t.trip_code,
+            bus: (t) => t.bus.bus_number,
+            departure: (t) => t.actual_departure || t.scheduled_departure,
+            arrival: (t) => arrivalFor(t).time,
+            status: (t) => STATUS_ORDER[t.status] ?? 9,
+        },
+        defaultSort: { key: 'departure', dir: 'asc' },
+        renderRow: tripRow,
+        onRendered: (body) => {
+            body.querySelectorAll('tr[data-trip]').forEach((tr) => {
+                tr.addEventListener('click', (e) => {
+                    if (e.target.closest('button')) return;
+                    openTripDrawer(tr.getAttribute('data-trip'));
+                });
+            });
+            body.querySelectorAll('[data-view-trip]').forEach((b) => b.addEventListener('click', () => openTripDrawer(b.getAttribute('data-view-trip'))));
+            body.querySelectorAll('[data-cancel-trip]').forEach((b) => b.addEventListener('click', () => {
+                const t = tripsTable.rows.find((x) => x.id === b.getAttribute('data-cancel-trip'));
+                if (t) cancelTrip(t);
+            }));
+        },
+    });
+
+    const dispatchTable = createTable(document.getElementById('ops-pane-dispatches'), {
+        colspan: 6,
+        pageSize: 20,
+        countNoun: 'dispatches',
+        empty: { icon: 'bi-calendar2-week', title: 'No dispatches on this date', text: 'Scheduling a trip creates the bus’s dispatch automatically.' },
+        searchText: (d) => [d.bus.bus_number, d.bus.plate_number, d.default_driver?.full_name, d.remarks].join(' '),
+        filters: { status: (d, v) => d.status === v },
+        sorters: {
+            bus: (d) => d.bus.bus_number,
+            driver: (d) => d.default_driver?.full_name || '',
+            trips: (d) => d.trip_summary?.total || 0,
+            status: (d) => d.status,
+        },
+        defaultSort: { key: 'bus', dir: 'asc' },
+        renderRow: dispatchRow,
+        onRendered: (body) => {
+            body.querySelectorAll('[data-dispatch-status]').forEach((b) => b.addEventListener('click', () => {
+                const d = dispatchTable.rows.find((x) => x.id === b.getAttribute('data-dispatch-status'));
+                if (d) changeDispatchStatus(d, b.getAttribute('data-next'), b);
+            }));
+        },
+    });
+
+    // ---------------------------------------------------------------- Loading
+    async function load({ silent = false } = {}) {
+        const date = dateInput.value || todayLocalDate();
+        if (!silent) {
+            tripsTable.setLoading();
+            dispatchTable.setLoading();
+        }
+        const q = encodeURIComponent(date);
+        let trips;
+        let dispatches;
+        let feed;
+        try {
+            [trips, dispatches, feed] = await Promise.all([
+                apiRequest(`/admin/trips?operating_date=${q}&per_page=100`),
+                apiRequest(`/admin/dispatches?operating_date=${q}&per_page=100`),
+                fetchFeed(date).catch(() => []),
+            ]);
+        } catch (err) {
+            tripsTable.setError(formatErrorDetails(err));
+            dispatchTable.setError(formatErrorDetails(err));
+            throw err;
+        }
+        feedById = feedIndex(feed);
+        const tripRows = trips.data || [];
+        const dispatchRows = dispatches.data || [];
+        tripsTable.setRows(tripRows);
+        dispatchTable.setRows(dispatchRows);
+        setCount('ops-count-trips', tripRows.length);
+        setCount('ops-count-dispatches', dispatchRows.length);
+        renderKpis(tripRows, dispatchRows);
+
+        if (drawerTripId && silent) openTripDrawer(drawerTripId, { quiet: true });
     }
 
-    function renderTripsTable(trips) {
-        const tbody = document.getElementById('trips-tbody');
-        if (trips.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No trips scheduled for this date.</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = trips.map((t) => {
-            const isTerminal = ['completed', 'cancelled'].includes(t.status);
-            return `
-                <tr>
-                    <td>
-                        <div class="fw-bold">${escapeHtml(t.trip_code)}</div>
-                        <div class="small text-muted">${escapeHtml(t.route.name)} (${escapeHtml(t.route.route_code)})</div>
-                    </td>
-                    <td>
-                        <div class="fw-semibold">Bus ${escapeHtml(t.bus.bus_number)} ${renderBusTypeBadge(t.bus.bus_type)}</div>
-                        <div class="small text-muted">${t.primary_driver ? escapeHtml(t.primary_driver.full_name) : 'No driver'}</div>
-                    </td>
-                    <td class="small">
-                        <div>Dep: <strong>${escapeHtml(formatTime(t.scheduled_departure))}</strong></div>
-                        <div class="text-muted">ETA: ${t.expected_arrival ? escapeHtml(formatTime(t.expected_arrival)) : '<em>Not configured</em>'}</div>
-                    </td>
-                    <td>
-                        ${renderStatusBadge(t.status)}
-                        <div class="small text-muted mt-1">${t.latest_terminal ? `At: ${escapeHtml(t.latest_terminal.name)}` : 'Not departed'}</div>
-                    </td>
-                    <td class="text-end">
-                        <div class="d-inline-flex gap-1">
-                            <button class="btn btn-sm btn-outline-primary" data-trip-timeline="${escapeHtml(t.id)}" title="Timeline &amp; Log"><i class="bi bi-list-check"></i></button>
-                            ${!isTerminal ? `<button class="btn btn-sm btn-outline-danger" data-trip-cancel="${escapeHtml(t.id)}" data-trip-code="${escapeHtml(t.trip_code)}" title="Cancel Trip"><i class="bi bi-x-circle"></i></button>` : ''}
-                        </div>
-                    </td>
-                </tr>
-            `;
-        }).join('');
-
-        tbody.querySelectorAll('[data-trip-timeline]').forEach((b) =>
-            b.addEventListener('click', () => openTripTimelineModal(b.getAttribute('data-trip-timeline')))
-        );
-        tbody.querySelectorAll('[data-trip-cancel]').forEach((b) =>
-            b.addEventListener('click', () => openCancelTripModal(b.getAttribute('data-trip-cancel'), b.getAttribute('data-trip-code')))
-        );
+    function renderKpis(trips, dispatches) {
+        const by = (fn) => trips.filter(fn).length;
+        document.getElementById('ops-kpis').innerHTML = [
+            statTile({ label: 'Trips', value: trips.length, icon: 'bi-signpost', foot: `${dispatches.length} bus${dispatches.length === 1 ? '' : 'es'} dispatched` }),
+            statTile({ label: 'Waiting to depart', value: by((t) => t.status === 'scheduled'), icon: 'bi-hourglass' }),
+            statTile({ label: 'On the road', value: by((t) => statusGroup(t.status) === 'active'), icon: 'bi-broadcast', tone: 'success' }),
+            statTile({ label: 'Delayed', value: by((t) => t.status === 'delayed'), icon: 'bi-hourglass-split', tone: by((t) => t.status === 'delayed') ? 'warning' : '' }),
+            statTile({ label: 'Completed', value: by((t) => t.status === 'completed'), icon: 'bi-flag', foot: `${by((t) => t.status === 'cancelled')} cancelled` }),
+        ].join('');
     }
 
-    function renderDispatchesTable(dispatches) {
-        const tbody = document.getElementById('dispatches-tbody');
-        if (dispatches.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No daily dispatches for this date.</td></tr>';
-            return;
-        }
+    /** Best arrival time: actual, live estimate (feed), or planned (before departure). */
+    function arrivalFor(t) {
+        if (t.actual_arrival) return { time: t.actual_arrival, kind: 'actual' };
+        const f = feedById.get(String(t.id));
+        if (f) return arrivalEstimate(f);
+        return t.status === 'scheduled' && t.expected_arrival ? { time: t.expected_arrival, kind: 'planned' } : { time: null, kind: null };
+    }
 
-        tbody.innerHTML = dispatches.map((d) => `
+    function tripRow(t) {
+        const f = feedById.get(String(t.id));
+        const arr = arrivalFor(t);
+        const finished = ['completed', 'cancelled'].includes(t.status);
+        const arrLbl = { actual: 'arrived', estimate: 'estimated', planned: 'planned' }[arr.kind] || '';
+        const last = f ? describeLastReport(f, formatTime) : (t.latest_terminal ? `At ${t.latest_terminal.name}` : 'Not yet departed');
+        return `
+            <tr class="is-clickable" data-trip="${escapeHtml(t.id)}">
+                <td data-label="Trip">
+                    <div class="rt-cell-title rt-code">${escapeHtml(t.trip_code)}</div>
+                    <div class="rt-cell-sub">${routeArrow(t.route)}</div>
+                </td>
+                <td data-label="Bus">
+                    <div class="rt-cell-title d-flex align-items-center gap-2">Bus ${escapeHtml(t.bus.bus_number)} ${renderPlate(t.bus.plate_number)}</div>
+                    <div class="rt-cell-sub">${t.primary_driver ? escapeHtml(t.primary_driver.full_name) : 'No driver assigned'}</div>
+                </td>
+                <td data-label="Departure">
+                    <div class="rt-cell-title">${escapeHtml(formatTime(t.actual_departure || t.scheduled_departure))}</div>
+                    <div class="rt-cell-sub">${t.actual_departure ? `Scheduled ${escapeHtml(formatTime(t.scheduled_departure))}` : 'Scheduled'}</div>
+                </td>
+                <td data-label="Arrival">
+                    <div class="rt-cell-title">${arr.time ? escapeHtml(formatTime(arr.time)) : '<span class="rt-subtle">—</span>'}</div>
+                    <div class="rt-cell-sub">${arr.time ? arrLbl : (t.status === 'cancelled' ? '' : 'No estimate')}</div>
+                </td>
+                <td data-label="Status">${renderStatusBadge(t.status)}</td>
+                <td data-label="Last report"><span class="rt-small">${escapeHtml(last)}</span></td>
+                <td class="text-end">
+                    <div class="rt-actions">
+                        <button class="btn btn-ghost btn-sm" data-view-trip="${escapeHtml(t.id)}"><i class="bi bi-list-check"></i>Details</button>
+                        ${finished ? '' : `<button class="btn btn-icon btn-sm btn-ghost-danger" data-cancel-trip="${escapeHtml(t.id)}" title="Cancel trip" aria-label="Cancel trip ${escapeHtml(t.trip_code)}"><i class="bi bi-x-circle"></i></button>`}
+                    </div>
+                </td>
+            </tr>`;
+    }
+
+    function dispatchRow(d) {
+        const tone = { active: 'info', completed: 'success', cancelled: 'cancelled' }[d.status] || 'neutral';
+        const s = d.trip_summary || { total: 0, completed: 0, open: 0 };
+        return `
             <tr>
-                <td class="fw-semibold">${escapeHtml(d.operating_date)}</td>
-                <td>Bus ${escapeHtml(d.bus.bus_number)} ${renderBusTypeBadge(d.bus.bus_type)}</td>
-                <td class="small">${d.default_driver ? escapeHtml(d.default_driver.full_name) : '<span class="text-muted">—</span>'}</td>
-                <td class="small">${d.trip_summary.total} total (${d.trip_summary.completed} done, ${d.trip_summary.open} open)</td>
-                <td><span class="badge text-bg-${d.status === 'active' ? 'primary' : (d.status === 'completed' ? 'success' : 'danger')}">${escapeHtml(d.status)}</span></td>
+                <td data-label="Bus">
+                    <div class="rt-cell-title d-flex align-items-center gap-2">Bus ${escapeHtml(d.bus.bus_number)} ${renderPlate(d.bus.plate_number)}</div>
+                    <div class="rt-cell-sub">${renderBusTypeBadge(d.bus.bus_type)}</div>
+                </td>
+                <td data-label="Default driver">${d.default_driver ? escapeHtml(d.default_driver.full_name) : '<span class="rt-subtle">—</span>'}</td>
+                <td data-label="Trips"><strong>${s.total}</strong> <span class="rt-muted rt-small">· ${s.completed} done · ${s.open} open</span></td>
+                <td data-label="Status"><span class="rt-badge is-${tone}">${escapeHtml(d.status.charAt(0).toUpperCase() + d.status.slice(1))}</span></td>
+                <td data-label="Remarks" class="rt-small">${d.remarks ? escapeHtml(d.remarks) : '<span class="rt-subtle">—</span>'}</td>
                 <td class="text-end">
                     ${d.status === 'active' ? `
-                        <button class="btn btn-sm btn-outline-success me-1" data-dispatch-status="${escapeHtml(d.id)}" data-next="completed">Complete</button>
-                        <button class="btn btn-sm btn-outline-danger" data-dispatch-status="${escapeHtml(d.id)}" data-next="cancelled">Cancel</button>
-                    ` : '<span class="small text-muted">—</span>'}
+                        <div class="rt-actions">
+                            <button class="btn btn-secondary btn-sm" data-dispatch-status="${escapeHtml(d.id)}" data-next="completed"><i class="bi bi-check2"></i>Complete</button>
+                            <button class="btn btn-ghost-danger btn-sm" data-dispatch-status="${escapeHtml(d.id)}" data-next="cancelled">Cancel</button>
+                        </div>` : ''}
                 </td>
-            </tr>
-        `).join('');
+            </tr>`;
+    }
 
-        tbody.querySelectorAll('[data-dispatch-status]').forEach((b) => {
-            b.addEventListener('click', async () => {
+    // ---------------------------------------------------------------- Mutations
+    async function changeDispatchStatus(d, next, button) {
+        const cancelling = next === 'cancelled';
+        const ok = await confirmDialog({
+            title: cancelling ? `Cancel Bus ${d.bus.bus_number}'s dispatch?` : `Complete Bus ${d.bus.bus_number}'s dispatch?`,
+            bodyHtml: cancelling
+                ? '<p class="mb-0">The bus is taken off today’s operation. Open trips on this dispatch must be cancelled separately.</p>'
+                : '<p class="mb-0">Mark the bus as done for the day.</p>',
+            confirmLabel: cancelling ? 'Cancel dispatch' : 'Complete dispatch',
+            tone: cancelling ? 'danger' : 'primary',
+        });
+        if (!ok) return;
+        await withBusy(button, async () => {
+            try {
+                await apiRequest(`/admin/dispatches/${encodeURIComponent(d.id)}/status`, { method: 'PATCH', body: { status: next } });
+                showToast(cancelling ? 'Dispatch cancelled.' : 'Dispatch completed.');
+                await load({ silent: true });
+                ctx.onDataMutated();
+            } catch (err) {
+                showToast(formatErrorDetails(err), 'danger');
+            }
+        });
+    }
+
+    async function cancelTrip(t) {
+        const res = await confirmDialog({
+            title: `Cancel trip ${t.trip_code}?`,
+            bodyHtml: `
+                <div class="rt-confirm-summary mb-2">
+                    <div><strong>Bus ${escapeHtml(t.bus.bus_number)}</strong> · ${escapeHtml(routeArrowText(t.route))}</div>
+                    <div class="rt-small rt-muted">Departs ${escapeHtml(formatDateTime(t.scheduled_departure))}</div>
+                </div>
+                <p class="rt-small rt-muted mb-0">The trip is shown as cancelled on the public site right away, with your reason.</p>`,
+            confirmLabel: 'Cancel trip',
+            tone: 'danger',
+            input: { label: 'Reason for passengers', placeholder: 'e.g. Mechanical issue found before departure', required: true, minLength: 3 },
+        });
+        if (!res) return;
+        try {
+            await apiRequest(`/admin/trips/${encodeURIComponent(t.id)}/cancel`, { method: 'POST', body: { cancellation_reason: res.text } });
+            showToast(`Trip ${t.trip_code} cancelled.`);
+            await load({ silent: true });
+            if (drawerTripId === t.id) openTripDrawer(t.id, { quiet: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    async function openCreateDispatchModal() {
+        let buses;
+        let drivers;
+        try {
+            [buses, drivers] = await Promise.all([
+                apiRequest('/admin/buses?status=active&per_page=100'),
+                apiRequest('/admin/drivers?is_active=true&per_page=100'),
+            ]);
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+            return;
+        }
+        const body = ctx.openModal('New daily dispatch', `
+            <form novalidate>
+                <p class="rt-small rt-muted">Puts a bus into service for a day. Scheduling a trip also creates the dispatch automatically, so this is only needed to plan ahead.</p>
+                <div class="rt-form-grid">
+                    <div>
+                        <label class="form-label" for="dsp-date">Operating date</label>
+                        <input type="date" id="dsp-date" name="operating_date" class="form-control" value="${escapeHtml(dateInput.value || todayLocalDate())}" required>
+                    </div>
+                    <div>
+                        <label class="form-label" for="dsp-bus">Bus</label>
+                        <select id="dsp-bus" name="bus_id" class="form-select" required>
+                            <option value="">Select a bus…</option>
+                            ${(buses.data || []).map((b) => `<option value="${escapeHtml(b.id)}">Bus ${escapeHtml(b.bus_number)} · ${escapeHtml(b.plate_number)} · ${b.bus_type === 'ac' ? 'Aircon' : 'Non-aircon'}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="dsp-driver">Default driver <span class="rt-optional">(optional)</span></label>
+                        <select id="dsp-driver" name="default_driver_id" class="form-select">
+                            <option value="">None</option>
+                            ${(drivers.data || []).map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.full_name)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="dsp-remarks">Remarks <span class="rt-optional">(optional)</span></label>
+                        <input type="text" id="dsp-remarks" name="remarks" class="form-control" maxlength="500">
+                    </div>
+                </div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create dispatch</button>
+                </div>
+            </form>`);
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            await withBusy(e.submitter, async () => {
                 try {
-                    await apiRequest(`/admin/dispatches/${encodeURIComponent(b.getAttribute('data-dispatch-status'))}/status`, {
-                        method: 'PATCH',
-                        body: { status: b.getAttribute('data-next') },
+                    await apiRequest('/admin/dispatches', {
+                        method: 'POST',
+                        body: {
+                            operating_date: fd.get('operating_date'),
+                            bus_id: fd.get('bus_id'),
+                            default_driver_id: fd.get('default_driver_id') || null,
+                            remarks: String(fd.get('remarks') || '').trim() || null,
+                        },
                     });
-                    showToast('Daily dispatch status updated.');
-                    await loadDispatchesAndTrips();
-                    onDataMutated();
+                    ctx.closeModal();
+                    showToast('Dispatch created.');
+                    await load({ silent: true });
+                    ctx.onDataMutated();
                 } catch (err) {
                     showToast(formatErrorDetails(err), 'danger');
                 }
             });
-        });
-    }
-
-    async function openCreateDispatchModal() {
-        const [busesRes, driversRes] = await Promise.all([
-            apiRequest('/admin/buses?status=active&per_page=100'),
-            apiRequest('/admin/drivers?is_active=true&per_page=100'),
-        ]);
-        const buses = busesRes.data || [];
-        const drivers = driversRes.data || [];
-        const defaultDate = document.getElementById('ops-date').value || todayLocalDate();
-
-        openModal('Create Daily Bus Dispatch', `
-            <form id="form-create-dispatch">
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Operating Date *</label>
-                        <input type="date" name="operating_date" class="form-control" value="${escapeHtml(defaultDate)}" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Active Bus *</label>
-                        <select name="bus_id" class="form-select" required>
-                            <option value="">Select Bus...</option>
-                            ${buses.map((b) => `<option value="${escapeHtml(b.id)}">Bus ${escapeHtml(b.bus_number)} (${escapeHtml(b.plate_number)} · ${b.bus_type.toUpperCase()})</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Default Driver (optional)</label>
-                        <select name="default_driver_id" class="form-select">
-                            <option value="">None</option>
-                            ${drivers.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.full_name)} (${escapeHtml(d.license_number)})</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Remarks</label>
-                        <input type="text" name="remarks" class="form-control" placeholder="Optional dispatch remarks">
-                    </div>
-                </div>
-                <div class="mt-4 text-end">
-                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Create Dispatch</button>
-                </div>
-            </form>
-        `);
-
-        document.getElementById('form-create-dispatch').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            try {
-                await apiRequest('/admin/dispatches', {
-                    method: 'POST',
-                    body: {
-                        operating_date: fd.get('operating_date'),
-                        bus_id: fd.get('bus_id'),
-                        default_driver_id: fd.get('default_driver_id') || null,
-                        remarks: fd.get('remarks') || null,
-                    },
-                });
-                closeModal();
-                showToast('Daily dispatch created.');
-                await loadDispatchesAndTrips();
-                onDataMutated();
-            } catch (err) {
-                showToast(formatErrorDetails(err), 'danger');
-            }
         });
     }
 
     async function openCreateTripModal() {
-        const [busesRes, routesRes, driversRes] = await Promise.all([
-            apiRequest('/admin/buses?status=active&per_page=100'),
-            apiRequest('/admin/routes?is_active=true&per_page=100'),
-            apiRequest('/admin/drivers?is_active=true&per_page=100'),
-        ]);
-        const buses = busesRes.data || [];
-        const routes = routesRes.data || [];
-        const drivers = driversRes.data || [];
-        const defaultDate = document.getElementById('ops-date').value || todayLocalDate();
-        const defaultDep = `${defaultDate}T08:00`;
-
-        openModal('Schedule New Trip', `
-            <form id="form-create-trip">
-                <div class="alert alert-info small py-2">
-                    Automatically reuses or creates the bus's active daily dispatch for the chosen operating date. Multiple trips per bus per day are allowed as long as schedules do not overlap.
-                </div>
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Operating Date *</label>
-                        <input type="date" name="operating_date" class="form-control" value="${escapeHtml(defaultDate)}" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Active Bus *</label>
-                        <select name="bus_id" class="form-select" required>
-                            <option value="">Select Bus...</option>
-                            ${buses.map((b) => `<option value="${escapeHtml(b.id)}">Bus ${escapeHtml(b.bus_number)} (${escapeHtml(b.plate_number)} · ${b.bus_type.toUpperCase()})</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Route *</label>
-                        <select name="route_id" class="form-select" required>
-                            <option value="">Select Route...</option>
-                            ${routes.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.name)} (${escapeHtml(r.route_code)})</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Primary Driver *</label>
-                        <select name="primary_driver_id" class="form-select" required>
-                            <option value="">Select Driver...</option>
-                            ${drivers.map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.full_name)} (${escapeHtml(d.license_number)})</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Scheduled Departure *</label>
-                        <input type="datetime-local" name="scheduled_departure" class="form-control" value="${escapeHtml(defaultDep)}" required>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Expected Arrival (optional)</label>
-                        <input type="datetime-local" name="expected_arrival" class="form-control">
-                        <div class="form-text">Leave blank to auto-calculate from configured route segment durations (or NULL if unconfigured).</div>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Trip Code (optional)</label>
-                        <input type="text" name="trip_code" class="form-control" placeholder="Auto-generated if left blank">
-                    </div>
-                </div>
-                <div class="mt-4 text-end">
-                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Schedule Trip</button>
-                </div>
-            </form>
-        `);
-
-        document.getElementById('form-create-trip').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            try {
-                await apiRequest('/admin/trips', {
-                    method: 'POST',
-                    body: {
-                        operating_date: fd.get('operating_date'),
-                        bus_id: fd.get('bus_id'),
-                        route_id: fd.get('route_id'),
-                        primary_driver_id: fd.get('primary_driver_id'),
-                        scheduled_departure: localDateTimeInputToIso(fd.get('scheduled_departure')),
-                        expected_arrival: fd.get('expected_arrival') ? localDateTimeInputToIso(fd.get('expected_arrival')) : null,
-                        trip_code: fd.get('trip_code') || null,
-                    },
-                });
-                closeModal();
-                showToast('Trip scheduled and broadcast to public tracking feed.');
-                await loadDispatchesAndTrips();
-                onDataMutated();
-            } catch (err) {
-                showToast(formatErrorDetails(err), 'danger');
-            }
-        });
-    }
-
-    function openCancelTripModal(tripId, tripCode) {
-        openModal(`Cancel Trip ${tripCode}`, `
-            <form id="form-cancel-trip">
-                <div class="alert alert-warning small py-2">Cancelling a trip immediately updates its status on the public Realtime feed.</div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Cancellation Reason *</label>
-                    <textarea name="cancellation_reason" class="form-control" rows="3" required placeholder="e.g. Mechanical breakdown prior to departure"></textarea>
-                </div>
-                <div class="text-end">
-                    <button type="submit" class="btn btn-danger btn-sm fw-semibold">Confirm Cancellation</button>
-                </div>
-            </form>
-        `);
-
-        document.getElementById('form-cancel-trip').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            try {
-                await apiRequest(`/admin/trips/${encodeURIComponent(tripId)}/cancel`, {
-                    method: 'POST',
-                    body: { cancellation_reason: String(fd.get('cancellation_reason') || '').trim() },
-                });
-                closeModal();
-                showToast(`Trip ${tripCode} cancelled.`);
-                await loadDispatchesAndTrips();
-                onDataMutated();
-            } catch (err) {
-                showToast(formatErrorDetails(err), 'danger');
-            }
-        });
-    }
-
-    async function openTripTimelineModal(tripId) {
-        openModal('Trip Checkpoint Timeline', '<div class="text-center py-4 text-muted">Loading...</div>');
+        let buses;
+        let routes;
+        let drivers;
         try {
-            const res = await apiRequest(`/tracking/trips/${encodeURIComponent(tripId)}`);
-            const data = res.data;
-            const trip = data.trip;
-
-            openModal(`${trip.trip_code} · Checkpoint Timeline`, `
-                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-                    <div class="small text-muted">
-                        Bus <strong>${escapeHtml(trip.bus.bus_number)}</strong> · ${escapeHtml(trip.route.name)} · Sched ${escapeHtml(formatDateTime(trip.scheduled_departure))}
-                    </div>
-                    ${renderStatusBadge(trip.status)}
-                </div>
-                <div class="checkpoint-timeline">
-                    ${(data.checkpoints || []).map((cp) => `
-                        <div class="checkpoint-step step-${escapeHtml(cp.eta_status)}">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <div>
-                                    <span class="badge text-bg-light border text-muted me-1">#${cp.sequence_order}</span>
-                                    <strong>${escapeHtml(cp.terminal_name)}</strong>
-                                </div>
-                                <span class="small text-muted text-capitalize">${escapeHtml(String(cp.eta_status).replace('_', ' '))}</span>
-                            </div>
-                            <div class="small text-muted mt-1 d-flex flex-wrap gap-3">
-                                ${cp.arrival ? `<span>Arr: <strong class="text-dark">${escapeHtml(formatTime(cp.arrival.event_time))}</strong></span>` : ''}
-                                ${cp.departure ? `<span>Dep: <strong class="text-dark">${escapeHtml(formatTime(cp.departure.event_time))}</strong></span>` : ''}
-                                ${!cp.arrival && !cp.departure && cp.estimated_arrival ? `<span>ETA: <strong>${escapeHtml(formatTime(cp.estimated_arrival))}</strong></span>` : ''}
-                            </div>
-                        </div>
-                    `).join('')}
-                </div>
-            `);
+            [buses, routes, drivers] = await Promise.all([
+                apiRequest('/admin/buses?status=active&per_page=100'),
+                apiRequest('/admin/routes?is_active=true&per_page=100'),
+                apiRequest('/admin/drivers?is_active=true&per_page=100'),
+            ]);
         } catch (err) {
-            openModal('Trip Timeline', `<div class="alert alert-danger small">${escapeHtml(formatErrorDetails(err))}</div>`);
-        }
-    }
-
-    // ------------------------------------------------------------------------
-    // Tracking Governance (Corrections, Delays, Delayed Submissions)
-    // ------------------------------------------------------------------------
-    async function loadGovernance() {
-        const [corrRes, delaysRes, delayedSubRes] = await Promise.all([
-            apiRequest('/admin/correction-requests?per_page=50'),
-            apiRequest('/admin/delays?per_page=50'),
-            apiRequest('/admin/tracking/delayed-submissions?per_page=50'),
-        ]);
-
-        renderCorrections(corrRes.data || []);
-        renderDelays(delaysRes.data || []);
-        renderDelayedSubmissions(delayedSubRes.data || []);
-    }
-
-    function renderCorrections(items) {
-        const tbody = document.getElementById('gov-corr-tbody');
-        if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No correction requests found.</td></tr>';
+            showToast(formatErrorDetails(err), 'danger');
             return;
         }
-
-        tbody.innerHTML = items.map((c) => `
-            <tr>
-                <td>
-                    <strong>${escapeHtml(c.trip.trip_code)}</strong>
-                    <div class="small text-muted">${escapeHtml(c.terminal.name)} · <span class="text-capitalize">${escapeHtml(c.event_type)}</span></div>
-                </td>
-                <td class="small">
-                    <div>Now: ${escapeHtml(formatDateTime(c.current_event_time))}</div>
-                    <div class="fw-semibold text-primary">Req: ${escapeHtml(formatDateTime(c.requested_event_time))}</div>
-                </td>
-                <td class="small">
-                    <div>${escapeHtml(c.reason)}</div>
-                    <div class="text-muted">By ${escapeHtml(c.requested_by.full_name)}</div>
-                </td>
-                <td><span class="badge text-bg-${c.status === 'pending' ? 'warning text-dark' : (c.status === 'approved' ? 'success' : 'danger')}">${escapeHtml(c.status)}</span></td>
-                <td class="text-end">
-                    ${c.status === 'pending' ? `
-                        <button class="btn btn-sm btn-success me-1" data-approve-corr="${escapeHtml(c.id)}">Approve</button>
-                        <button class="btn btn-sm btn-outline-danger" data-reject-corr="${escapeHtml(c.id)}">Reject</button>
-                    ` : `<span class="small text-muted">${escapeHtml(c.review_notes || 'Reviewed')}</span>`}
-                </td>
-            </tr>
-        `).join('');
-
-        tbody.querySelectorAll('[data-approve-corr]').forEach((b) => {
-            b.addEventListener('click', async () => {
-                const notes = window.prompt('Approval notes (optional):', 'Approved by admin');
-                if (notes === null) return;
-                try {
-                    await apiRequest(`/admin/correction-requests/${encodeURIComponent(b.getAttribute('data-approve-corr'))}/approve`, {
-                        method: 'POST',
-                        body: { review_notes: notes.trim() || null },
-                    });
-                    showToast('Correction approved and immutable revision recorded.');
-                    await loadGovernance();
-                    onDataMutated();
-                } catch (err) {
-                    showToast(formatErrorDetails(err), 'danger');
-                }
-            });
-        });
-
-        tbody.querySelectorAll('[data-reject-corr]').forEach((b) => {
-            b.addEventListener('click', async () => {
-                const notes = window.prompt('Rejection reason (required):', '');
-                if (!notes || notes.trim().length < 3) return;
-                try {
-                    await apiRequest(`/admin/correction-requests/${encodeURIComponent(b.getAttribute('data-reject-corr'))}/reject`, {
-                        method: 'POST',
-                        body: { review_notes: notes.trim() },
-                    });
-                    showToast('Correction request rejected.');
-                    await loadGovernance();
-                    onDataMutated();
-                } catch (err) {
-                    showToast(formatErrorDetails(err), 'danger');
-                }
-            });
-        });
-    }
-
-    function renderDelays(items) {
-        const tbody = document.getElementById('gov-delays-tbody');
-        if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="text-center py-4 text-muted">No delay reports found.</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = items.map((d) => `
-            <tr>
-                <td><strong>${escapeHtml(d.trip.trip_code)}</strong><div>${renderStatusBadge(d.trip.status)}</div></td>
-                <td class="small">${d.terminal ? escapeHtml(d.terminal.name) : '—'}</td>
-                <td>${d.estimated_delay_minutes ? `+${d.estimated_delay_minutes} min` : '—'}</td>
-                <td class="small">${escapeHtml(d.reason)}</td>
-                <td><span class="badge text-bg-${d.status === 'active' ? 'warning text-dark' : 'success'}">${escapeHtml(d.status)}</span></td>
-                <td class="text-end">
-                    ${d.status === 'active'
-                        ? `<button class="btn btn-sm btn-outline-success" data-admin-resolve-delay="${escapeHtml(d.id)}">Resolve</button>`
-                        : '<span class="small text-muted">—</span>'}
-                </td>
-            </tr>
-        `).join('');
-
-        tbody.querySelectorAll('[data-admin-resolve-delay]').forEach((b) => {
-            b.addEventListener('click', async () => {
-                try {
-                    await apiRequest(`/tracking/delays/${encodeURIComponent(b.getAttribute('data-admin-resolve-delay'))}/resolve`, {
-                        method: 'POST',
-                    });
-                    showToast('Delay resolved and trip state updated.');
-                    await loadGovernance();
-                    onDataMutated();
-                } catch (err) {
-                    showToast(formatErrorDetails(err), 'danger');
-                }
-            });
-        });
-    }
-
-    function renderDelayedSubmissions(items) {
-        const tbody = document.getElementById('gov-delayed-sub-tbody');
-        if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No delayed tracking submissions logged.</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = items.map((u) => `
-            <tr>
-                <td><strong>${escapeHtml(u.trip_code)}</strong><div class="small text-muted">${escapeHtml(u.terminal_name)} · ${escapeHtml(u.event_type)}</div></td>
-                <td class="small">${escapeHtml(formatDateTime(u.event_time))}</td>
-                <td class="small text-muted">${escapeHtml(formatDateTime(u.recorded_at))}</td>
-                <td class="small">${escapeHtml(u.delay_reason || '—')}</td>
-                <td class="small">${escapeHtml(u.recorded_by.full_name)}</td>
-            </tr>
-        `).join('');
-    }
-
-    // ------------------------------------------------------------------------
-    // Announcements
-    // ------------------------------------------------------------------------
-    async function loadAnnouncements() {
-        const res = await apiRequest('/admin/announcements?per_page=50');
-        const items = res.data || [];
-        const tbody = document.getElementById('announcements-tbody');
-
-        if (items.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center py-4 text-muted">No announcements created yet.</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = items.map((a) => `
-            <tr>
-                <td>
-                    <div class="fw-bold">${escapeHtml(a.title)}</div>
-                    <div class="small text-muted">${escapeHtml(formatCategoryLabel(a.category))}</div>
-                </td>
-                <td class="small">${a.route ? escapeHtml(a.route.route_code) : 'All Routes'}${a.trip ? ` · ${escapeHtml(a.trip.trip_code)}` : ''}</td>
-                <td><span class="badge text-bg-${a.status === 'published' ? 'success' : (a.status === 'draft' ? 'secondary' : 'dark')}">${escapeHtml(a.status)}</span></td>
-                <td class="small text-muted">${a.published_at ? escapeHtml(formatDateTime(a.published_at)) : 'Unpublished'}</td>
-                <td class="text-end">
-                    ${a.status !== 'published'
-                        ? `<button class="btn btn-sm btn-outline-success me-1" data-ann-status="${escapeHtml(a.id)}" data-next="published">Publish</button>`
-                        : `<button class="btn btn-sm btn-outline-secondary me-1" data-ann-status="${escapeHtml(a.id)}" data-next="archived">Archive</button>`}
-                    ${a.status !== 'published'
-                        ? `<button class="btn btn-sm btn-outline-danger" data-ann-del="${escapeHtml(a.id)}"><i class="bi bi-trash"></i></button>`
-                        : ''}
-                </td>
-            </tr>
-        `).join('');
-
-        tbody.querySelectorAll('[data-ann-status]').forEach((b) => {
-            b.addEventListener('click', async () => {
-                try {
-                    await apiRequest(`/admin/announcements/${encodeURIComponent(b.getAttribute('data-ann-status'))}/status`, {
-                        method: 'PATCH',
-                        body: { status: b.getAttribute('data-next') },
-                    });
-                    showToast('Announcement status updated.');
-                    await loadAnnouncements();
-                    onDataMutated();
-                } catch (err) {
-                    showToast(formatErrorDetails(err), 'danger');
-                }
-            });
-        });
-
-        tbody.querySelectorAll('[data-ann-del]').forEach((b) => {
-            b.addEventListener('click', async () => {
-                if (!window.confirm('Delete this announcement?')) return;
-                try {
-                    await apiRequest(`/admin/announcements/${encodeURIComponent(b.getAttribute('data-ann-del'))}`, {
-                        method: 'DELETE',
-                    });
-                    showToast('Announcement deleted.');
-                    await loadAnnouncements();
-                } catch (err) {
-                    showToast(formatErrorDetails(err), 'danger');
-                }
-            });
-        });
-    }
-
-    async function openCreateAnnouncementModal() {
-        const routesRes = await apiRequest('/admin/routes?is_active=true&per_page=50');
-        const routes = routesRes.data || [];
-
-        openModal('New Public Announcement', `
-            <form id="form-new-ann">
+        const routeRows = routes.data || [];
+        const date = dateInput.value || todayLocalDate();
+        const body = ctx.openModal('Schedule a trip', `
+            <form novalidate>
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Title *</label>
-                    <input type="text" name="title" class="form-control" required placeholder="e.g. Heavy Rain Advisory Along Maco–Tagum">
-                </div>
-                <div class="row g-3 mb-3">
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Category *</label>
-                        <select name="category" class="form-select" required>
-                            <option value="general_announcement">General Announcement</option>
-                            <option value="service_advisory">Service Advisory</option>
-                            <option value="delayed_trip">Delayed Trip</option>
-                            <option value="cancelled_trip">Cancelled Trip</option>
-                            <option value="schedule_change">Schedule Change</option>
-                            <option value="route_change">Route Change</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Status *</label>
-                        <select name="status" class="form-select" required>
-                            <option value="published">Publish Immediately</option>
-                            <option value="draft">Save as Draft</option>
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label small fw-semibold">Route (optional)</label>
-                        <select name="route_id" class="form-select">
-                            <option value="">All Routes</option>
-                            ${routes.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.route_code)}</option>`).join('')}
-                        </select>
+                    <span class="form-label d-block">Route</span>
+                    <div class="rt-choices">
+                        ${routeRows.map((r, i) => `
+                            <div class="rt-choice">
+                                <input type="radio" name="route_id" id="trip-route-${i}" value="${escapeHtml(r.id)}" ${i === 0 ? 'checked' : ''} required>
+                                <label for="trip-route-${i}"><i class="bi bi-signpost-split"></i><span>${escapeHtml(routeArrowText(r))}<span class="d-block rt-xs rt-muted fw-normal" data-route-total="${escapeHtml(r.id)}">${r.total_estimated_duration_minutes ? `About ${escapeHtml(formatDuration(r.total_estimated_duration_minutes))}` : 'Travel time not fully configured'}</span></span></label>
+                            </div>`).join('')}
                     </div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Message Content *</label>
-                    <textarea name="content" class="form-control" rows="4" required></textarea>
+                <div class="rt-form-grid">
+                    <div>
+                        <label class="form-label" for="trip-bus">Bus</label>
+                        <select id="trip-bus" name="bus_id" class="form-select" required>
+                            <option value="">Select a bus…</option>
+                            ${(buses.data || []).map((b) => `<option value="${escapeHtml(b.id)}">Bus ${escapeHtml(b.bus_number)} · ${escapeHtml(b.plate_number)} · ${b.bus_type === 'ac' ? 'Aircon' : 'Non-aircon'}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="trip-driver">Driver</label>
+                        <select id="trip-driver" name="primary_driver_id" class="form-select" required>
+                            <option value="">Select a driver…</option>
+                            ${(drivers.data || []).map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.full_name)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="trip-date">Operating date</label>
+                        <input type="date" id="trip-date" name="operating_date" class="form-control" value="${escapeHtml(date)}" required>
+                    </div>
+                    <div>
+                        <label class="form-label" for="trip-dep">Departure time</label>
+                        <input type="time" id="trip-dep" name="dep_time" class="form-control" value="08:00" required>
+                    </div>
+                    <div class="is-full">
+                        <div class="rt-panel rt-small" id="trip-arrival-preview"></div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="trip-arr">Arrival override <span class="rt-optional">(optional)</span></label>
+                        <input type="datetime-local" id="trip-arr" name="expected_arrival" class="form-control">
+                        <div class="form-text">Leave empty to use the route’s segment times.</div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="trip-code">Trip code <span class="rt-optional">(optional)</span></label>
+                        <input type="text" id="trip-code" name="trip_code" class="form-control" placeholder="Generated if empty" maxlength="50">
+                    </div>
                 </div>
-                <div class="mb-3">
-                    <label class="form-label small fw-semibold">Expires At (optional)</label>
-                    <input type="datetime-local" name="expires_at" class="form-control">
+                <div class="rt-callout is-info mt-3"><i class="bi bi-info-circle"></i><div>The bus’s dispatch for the day is reused or created. A bus can run several trips a day as long as they don’t overlap.</div></div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-brand">Schedule trip</button>
                 </div>
-                <div class="text-end">
-                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Save Announcement</button>
-                </div>
-            </form>
-        `);
+            </form>`, { size: 'lg', subtitle: 'The trip appears on the public site as soon as it is saved.' });
 
-        document.getElementById('form-new-ann').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const fd = new FormData(e.target);
-            try {
-                await apiRequest('/admin/announcements', {
-                    method: 'POST',
-                    body: {
-                        title: fd.get('title'),
-                        category: fd.get('category'),
-                        status: fd.get('status'),
-                        route_id: fd.get('route_id') || null,
-                        content: fd.get('content'),
-                        expires_at: fd.get('expires_at') ? localDateTimeInputToIso(fd.get('expires_at')) : null,
-                    },
-                });
-                closeModal();
-                showToast('Announcement saved.');
-                await loadAnnouncements();
-                onDataMutated();
-            } catch (err) {
-                showToast(formatErrorDetails(err), 'danger');
+        const form = body.querySelector('form');
+        const preview = body.querySelector('#trip-arrival-preview');
+        const updatePreview = () => {
+            const fd = new FormData(form);
+            const route = routeRows.find((r) => r.id === fd.get('route_id'));
+            const depIso = fd.get('operating_date') && fd.get('dep_time') ? localDateTimeInputToIso(`${fd.get('operating_date')}T${fd.get('dep_time')}`) : null;
+            if (!route || !depIso) { preview.innerHTML = ''; return; }
+            if (route.total_estimated_duration_minutes) {
+                const arr = new Date(new Date(depIso).getTime() + route.total_estimated_duration_minutes * 60000).toISOString();
+                preview.innerHTML = `<i class="bi bi-clock me-1"></i>Planned arrival <strong>${escapeHtml(formatTime(arr))}</strong> · ${escapeHtml(formatDuration(route.total_estimated_duration_minutes))} from the route’s segment times.`;
+            } else {
+                preview.innerHTML = `<i class="bi bi-exclamation-triangle text-warning me-1"></i>${escapeHtml(route.route_code)} has ${route.segment_count - route.configured_segment_count} segment time(s) missing, so no arrival time can be planned. <a href="#routes" data-bs-dismiss="modal">Set them in Routes &amp; ETAs</a>.`;
             }
+        };
+        form.addEventListener('input', updatePreview);
+        form.addEventListener('change', updatePreview);
+        updatePreview();
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!form.reportValidity()) return;
+            const fd = new FormData(form);
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest('/admin/trips', {
+                        method: 'POST',
+                        body: {
+                            operating_date: fd.get('operating_date'),
+                            bus_id: fd.get('bus_id'),
+                            route_id: fd.get('route_id'),
+                            primary_driver_id: fd.get('primary_driver_id'),
+                            scheduled_departure: localDateTimeInputToIso(`${fd.get('operating_date')}T${fd.get('dep_time')}`),
+                            expected_arrival: fd.get('expected_arrival') ? localDateTimeInputToIso(fd.get('expected_arrival')) : null,
+                            trip_code: String(fd.get('trip_code') || '').trim() || null,
+                        },
+                    });
+                    ctx.closeModal();
+                    showToast('Trip scheduled. It is now visible on the public site.');
+                    if (fd.get('operating_date') !== dateInput.value) dateInput.value = fd.get('operating_date');
+                    await load({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
         });
     }
 
-    // ------------------------------------------------------------------------
-    // Reports & Audit Logs
-    // ------------------------------------------------------------------------
-    async function loadReportsAndLogs() {
-        const to = document.getElementById('rep-to').value || todayLocalDate();
-        const from = document.getElementById('rep-from').value || to;
-        document.getElementById('rep-term-date-label').textContent = to;
-
-        const [dailyRes, delayRes, termRes, logsRes] = await Promise.all([
-            apiRequest(`/admin/reports/daily-operations?date_from=${encodeURIComponent(from)}&date_to=${encodeURIComponent(to)}`),
-            apiRequest(`/admin/reports/delays?date_from=${encodeURIComponent(from)}&date_to=${encodeURIComponent(to)}`),
-            apiRequest(`/admin/reports/terminals?operating_date=${encodeURIComponent(to)}`),
-            apiRequest('/admin/activity-logs?per_page=30'),
-        ]);
-
-        const ds = dailyRes.data.summary;
-        document.getElementById('rep-daily-box').innerHTML = `
-            <div class="row g-2 mb-2">
-                <div class="col-4"><div class="p-2 bg-light rounded border">Dispatches: <strong>${ds.total_dispatches}</strong></div></div>
-                <div class="col-4"><div class="p-2 bg-light rounded border">Trips: <strong>${ds.total_trips}</strong></div></div>
-                <div class="col-4"><div class="p-2 bg-light rounded border">Completion: <strong>${ds.completion_rate_percent}%</strong></div></div>
-                <div class="col-4"><div class="p-2 bg-light rounded border text-success">Completed: <strong>${ds.completed_trips}</strong></div></div>
-                <div class="col-4"><div class="p-2 bg-light rounded border text-danger">Cancelled: <strong>${ds.cancelled_trips}</strong></div></div>
-                <div class="col-4"><div class="p-2 bg-light rounded border text-warning">Delayed: <strong>${ds.trips_with_delays}</strong></div></div>
-            </div>
-        `;
-
-        const dl = delayRes.data.delay_reports;
-        document.getElementById('rep-delay-box').innerHTML = `
-            <div class="row g-2">
-                <div class="col-4"><div class="p-2 bg-light rounded border">Total Reports: <strong>${dl.total}</strong></div></div>
-                <div class="col-4"><div class="p-2 bg-light rounded border text-warning">Active: <strong>${dl.active}</strong></div></div>
-                <div class="col-4"><div class="p-2 bg-light rounded border text-success">Resolved: <strong>${dl.resolved}</strong></div></div>
-                <div class="col-6"><div class="p-2 bg-light rounded border">Avg Est. Delay: <strong>${dl.avg_estimated_delay_minutes !== null ? `${dl.avg_estimated_delay_minutes} min` : '—'}</strong></div></div>
-                <div class="col-6"><div class="p-2 bg-light rounded border">Max Est. Delay: <strong>${dl.max_estimated_delay_minutes !== null ? `${dl.max_estimated_delay_minutes} min` : '—'}</strong></div></div>
-            </div>
-        `;
-
-        const termRows = termRes.data.terminals || [];
-        document.getElementById('rep-terminals-tbody').innerHTML = termRows.map((t) => `
-            <tr>
-                <td><strong>${escapeHtml(t.name)}</strong> <small class="text-muted">(${escapeHtml(t.code)})</small></td>
-                <td>${t.assigned_timekeeper ? escapeHtml(t.assigned_timekeeper.full_name) : '<span class="badge text-bg-warning text-dark">Unassigned</span>'}</td>
-                <td>${t.arrivals_logged}</td>
-                <td>${t.departures_logged}</td>
-                <td>${t.delayed_submissions}</td>
-                <td>${t.active_delays}</td>
-            </tr>
-        `).join('');
-
-        const logs = logsRes.data || [];
-        document.getElementById('audit-logs-tbody').innerHTML = logs.length === 0
-            ? '<tr><td colspan="4" class="text-center py-3 text-muted">No audit logs yet.</td></tr>'
-            : logs.map((l) => `
-                <tr>
-                    <td class="small text-muted">${escapeHtml(formatDateTime(l.created_at))}</td>
-                    <td class="small">${l.actor ? `${escapeHtml(l.actor.full_name)} <span class="text-muted">(${escapeHtml(l.actor.role)})</span>` : 'System'}</td>
-                    <td><code class="small">${escapeHtml(l.action)}</code></td>
-                    <td class="small">${escapeHtml(l.summary)}</td>
-                </tr>
-            `).join('');
+    // ---------------------------------------------------------------- Trip drawer
+    async function openTripDrawer(tripId, { quiet = false } = {}) {
+        drawerTripId = String(tripId);
+        const titleEl = document.getElementById('trip-drawer-title');
+        const subEl = document.getElementById('trip-drawer-sub');
+        const bodyEl = document.getElementById('trip-drawer-body');
+        if (!quiet) {
+            titleEl.textContent = 'Trip details';
+            subEl.textContent = '';
+            bodyEl.innerHTML = skeletonBlock(6);
+            drawer.show();
+        }
+        let data;
+        let adminTrip = null;
+        let feedRow = null;
+        try {
+            const [timeline, trip, feed] = await Promise.all([
+                apiRequest(`/tracking/trips/${encodeURIComponent(tripId)}`),
+                apiRequest(`/admin/trips/${encodeURIComponent(tripId)}`).catch(() => null),
+                apiRequest(`/public/trips/${encodeURIComponent(tripId)}`).catch(() => null),
+            ]);
+            data = timeline.data;
+            adminTrip = trip?.data || null;
+            feedRow = feed?.data || null;
+        } catch (err) {
+            bodyEl.innerHTML = errorState(formatErrorDetails(err));
+            return;
+        }
+        if (drawerTripId !== String(tripId)) return;
+        const t = { ...data.trip, ...(adminTrip || {}) };
+        titleEl.innerHTML = `<span class="rt-code">${escapeHtml(t.trip_code)}</span> ${renderStatusBadge(t.status)}`;
+        subEl.innerHTML = `${routeArrow(t.route)} · ${escapeHtml(formatLongDate(t.operating_date))}`;
+        bodyEl.innerHTML = drawerHtml(t, data, feedRow);
+        bindDrawer(bodyEl, t, data);
     }
 
-    return {
-        loadDispatchesAndTrips,
-        openCreateDispatchModal,
-        openCreateTripModal,
-        loadGovernance,
-        loadAnnouncements,
-        openCreateAnnouncementModal,
-        loadReportsAndLogs,
-    };
+    function drawerHtml(t, data, feedRow) {
+        const arr = feedRow ? arrivalEstimate(feedRow) : (t.actual_arrival ? { time: t.actual_arrival, kind: 'actual' } : { time: t.expected_arrival, kind: 'planned' });
+        const arrLabel = { actual: 'Arrived', estimate: 'Estimated arrival', planned: 'Planned arrival' }[arr.kind] || 'Arrival';
+        const activeDelays = (data.delay_reports || []).filter((d) => d.status === 'active');
+        const finished = ['completed', 'cancelled'].includes(t.status);
+        const total = t.actual_departure && arr.time ? minutesBetween(t.actual_departure, arr.time) : null;
+
+        return `
+            ${t.status === 'cancelled' ? `<div class="rt-callout is-danger mb-3"><i class="bi bi-x-octagon"></i><div><strong>Cancelled.</strong> ${escapeHtml(t.cancellation?.reason || 'No reason recorded.')}${t.cancellation?.cancelled_by ? `<div class="rt-xs mt-1">By ${escapeHtml(t.cancellation.cancelled_by.full_name)}</div>` : ''}</div></div>` : ''}
+            ${activeDelays.map((d) => `<div class="rt-callout is-warning mb-3"><i class="bi bi-hourglass-split"></i><div><strong>Delayed${d.estimated_delay_minutes ? ` about ${d.estimated_delay_minutes} min` : ''}</strong>${d.terminal ? ` at ${escapeHtml(d.terminal.name)}` : ''}. ${escapeHtml(d.reason)}</div></div>`).join('')}
+
+            <div class="rt-leg-boxes">
+                <div class="rt-leg-box">
+                    <div class="rt-xs rt-muted">${t.actual_departure ? 'Departed' : 'Scheduled departure'}</div>
+                    <div class="rt-bus-time">${escapeHtml(formatTime(t.actual_departure || t.scheduled_departure))}</div>
+                    <div class="rt-xs rt-subtle">${t.actual_departure ? `Scheduled ${escapeHtml(formatTime(t.scheduled_departure))}` : escapeHtml(t.route.origin_terminal?.name || '')}</div>
+                </div>
+                <div class="rt-leg-box">
+                    <div class="rt-xs rt-muted">${arrLabel}</div>
+                    <div class="rt-bus-time">${arr.time ? escapeHtml(formatTime(arr.time)) : '—'}</div>
+                    <div class="rt-xs rt-subtle">${total ? `${escapeHtml(formatDuration(total))} travel` : escapeHtml(t.route.destination_terminal?.name || '')}</div>
+                </div>
+            </div>
+
+            <div class="rt-drawer-section mt-3">
+                <div class="rt-drawer-section-title"><span><i class="bi bi-info-circle"></i>Details</span></div>
+                <dl class="rt-dl">
+                    <dt>Bus</dt><dd class="d-flex align-items-center gap-2 flex-wrap">Bus ${escapeHtml(t.bus.bus_number)} ${renderPlate(t.bus.plate_number)} ${renderBusTypeBadge(t.bus.bus_type)}</dd>
+                    <dt>Driver</dt><dd>${t.primary_driver ? escapeHtml(t.primary_driver.full_name) : '<span class="rt-subtle">Not assigned</span>'}</dd>
+                    ${t.bus.seat_capacity ? `<dt>Seats</dt><dd>${escapeHtml(t.bus.seat_capacity)}</dd>` : ''}
+                    ${t.dispatch_status ? `<dt>Dispatch</dt><dd class="text-capitalize">${escapeHtml(t.dispatch_status)}</dd>` : ''}
+                    <dt>Last report</dt><dd>${feedRow ? escapeHtml(describeLastReport(feedRow, formatTime)) : (t.latest_terminal ? escapeHtml(t.latest_terminal.name) : 'Not yet departed')}</dd>
+                    <dt>Checkpoint events</dt><dd>${(data.tracking_updates || []).length}</dd>
+                </dl>
+            </div>
+
+            <div class="rt-drawer-section">
+                <div class="rt-drawer-section-title"><span><i class="bi bi-signpost-split"></i>Checkpoints</span><span class="rt-xs rt-muted fw-normal">Times in Philippine time</span></div>
+                <ol class="rt-timeline">${(data.checkpoints || []).map((cp) => checkpointHtml(cp, data)).join('')}</ol>
+            </div>
+
+            ${(data.delay_reports || []).length ? `
+                <div class="rt-drawer-section">
+                    <div class="rt-drawer-section-title"><span><i class="bi bi-hourglass-split"></i>Delay reports</span></div>
+                    <ul class="list-unstyled mb-0 d-flex flex-column gap-2">
+                        ${data.delay_reports.map((d) => `
+                            <li class="rt-panel">
+                                <div class="d-flex justify-content-between gap-2">
+                                    <strong class="rt-small rt-ink">${d.terminal ? escapeHtml(d.terminal.name) : 'Delay'}${d.estimated_delay_minutes ? ` · +${d.estimated_delay_minutes} min` : ''}</strong>
+                                    <span class="rt-badge is-${d.status === 'active' ? 'delayed' : 'success'}">${d.status === 'active' ? 'Active' : 'Resolved'}</span>
+                                </div>
+                                <div class="rt-small mt-1">${escapeHtml(d.reason)}</div>
+                                <div class="rt-xs rt-muted mt-1">${escapeHtml(formatDateTime(d.reported_at || d.created_at))}${d.reported_by ? ` · ${escapeHtml(d.reported_by.full_name)}` : ''}</div>
+                            </li>`).join('')}
+                    </ul>
+                </div>` : ''}
+
+            ${finished ? '' : `
+                <div class="rt-drawer-section">
+                    <button class="btn btn-ghost-danger w-100" data-drawer-cancel><i class="bi bi-x-circle"></i>Cancel this trip</button>
+                </div>`}`;
+    }
+
+    function checkpointHtml(cp, data) {
+        const done = Boolean(cp.arrival || cp.departure);
+        const skipped = cp.eta_status === 'skipped';
+        const cls = ['rt-tl-item', done ? 'is-done' : '', skipped ? 'is-gap' : ''].join(' ');
+        const ev = (u, label) => u ? `
+            <span>
+                ${label} <strong class="rt-ink">${escapeHtml(formatTime(u.event_time))}</strong>
+                ${u.is_delayed_submission ? '<span class="rt-tag is-warning">late entry</span>' : ''}
+                ${u.has_been_corrected ? '<span class="rt-tag is-navy">corrected</span>' : ''}
+                <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-correct="${escapeHtml(u.id)}" data-label="${escapeHtml(`${label} at ${cp.terminal_name}`)}" data-time="${escapeHtml(u.event_time)}">Correct</button>
+            </span>` : '';
+        const recordedBy = cp.arrival?.recorded_by?.full_name || cp.departure?.recorded_by?.full_name;
+        let right = '';
+        if (cp.departure) right = `${escapeHtml(formatTime(cp.departure.event_time))}<small>departed</small>`;
+        else if (cp.arrival) right = `${escapeHtml(formatTime(cp.arrival.event_time))}<small>arrived</small>`;
+        else if (skipped) right = '<small>no report</small>';
+        else if (cp.estimated_arrival && data.trip.status !== 'cancelled') right = `${escapeHtml(formatTime(cp.estimated_arrival))}<small>${cp.is_origin ? 'scheduled' : 'estimated'}</small>`;
+        return `
+            <li class="${cls}">
+                <span class="rt-tl-node${cp.is_origin || cp.is_destination ? ' is-end' : ''}"></span>
+                <div>
+                    <div class="rt-tl-name">${escapeHtml(cp.terminal_name)}</div>
+                    <div class="rt-tl-meta">${ev(cp.arrival, 'Arr')}${ev(cp.departure, 'Dep')}${recordedBy ? `<span><i class="bi bi-person"></i>${escapeHtml(recordedBy)}</span>` : ''}${skipped ? '<span class="text-warning">Passed without a report</span>' : ''}</div>
+                </div>
+                <div class="rt-tl-time${done ? '' : ' is-est'}">${right}</div>
+            </li>`;
+    }
+
+    function bindDrawer(bodyEl, t) {
+        bodyEl.querySelector('[data-drawer-cancel]')?.addEventListener('click', () => cancelTrip(t));
+        bodyEl.querySelectorAll('[data-correct]').forEach((b) => b.addEventListener('click', () => openCorrectModal({
+            updateId: b.getAttribute('data-correct'),
+            label: b.getAttribute('data-label'),
+            time: b.getAttribute('data-time'),
+            tripId: t.id,
+        })));
+    }
+
+    function openCorrectModal({ updateId, label, time, tripId }) {
+        const body = ctx.openModal('Correct a recorded time', `
+            <form novalidate>
+                <div class="rt-confirm-summary mb-3">
+                    <div class="rt-small rt-muted">${escapeHtml(label)}</div>
+                    <div><strong>Recorded ${escapeHtml(formatDateTime(time))}</strong></div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="corr-time">Correct time</label>
+                    <input type="datetime-local" id="corr-time" name="corrected_event_time" class="form-control" value="${escapeHtml(toLocalDateTimeInputValue(time))}" required>
+                </div>
+                <div>
+                    <label class="form-label" for="corr-reason">Reason</label>
+                    <textarea id="corr-reason" name="correction_reason" class="form-control" rows="2" minlength="3" maxlength="500" required placeholder="e.g. Timekeeper tapped departure late"></textarea>
+                </div>
+                <div class="rt-callout is-info mt-3"><i class="bi bi-shield-check"></i><div>The original time is kept in the revision history and the change is written to the audit log.</div></div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save correction</button>
+                </div>
+            </form>`);
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(`/admin/tracking/updates/${encodeURIComponent(updateId)}/correct`, {
+                        method: 'POST',
+                        body: {
+                            corrected_event_time: localDateTimeInputToIso(fd.get('corrected_event_time')),
+                            correction_reason: String(fd.get('correction_reason')).trim(),
+                        },
+                    });
+                    ctx.closeModal();
+                    showToast('Time corrected. Estimates were recalculated.');
+                    openTripDrawer(tripId, { quiet: true });
+                    if (ctx.isActive('dispatches')) load({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    return { load, openTripDrawer };
 }
+

@@ -3,430 +3,797 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Console | Davao–Mati Bus Tracking &amp; Dispatch System</title>
+    <title>Admin console · Routify</title>
+    <meta name="theme-color" content="#ffffff">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
     <link href="assets/css/app.css" rel="stylesheet">
 </head>
-<body>
-    <!-- Top Navbar -->
-    <nav class="navbar navbar-dark dm-navbar sticky-top">
-        <div class="container-fluid px-3">
-            <a class="navbar-brand d-flex align-items-center gap-2 fw-semibold" href="admin.html">
-                <span class="dm-brand-badge"><i class="bi bi-speedometer2"></i></span>
+<body class="rt-app">
+<div class="rt-shell" id="rt-shell">
+    <!-- ================================================================ Sidebar -->
+    <aside class="rt-sidebar" id="rt-sidebar" aria-label="Admin navigation">
+        <div class="rt-sidebar-brand">
+            <a class="rt-brand" href="#overview">
+                <span class="rt-brand-mark"><i class="bi bi-bus-front-fill"></i></span>
                 <span>
-                    Admin Dispatch Console
-                    <small class="d-block fw-normal text-white-50" style="font-size: 0.72rem;">Davao–Mati Bus Tracking System</small>
+                    <span class="rt-brand-name">Routify</span>
+                    <span class="rt-brand-sub">Admin console</span>
                 </span>
             </a>
-
-            <div class="d-flex align-items-center gap-2 ms-auto">
-                <span id="realtime-status-pill" class="realtime-pill d-none d-sm-inline-flex">
-                    <span class="realtime-dot"></span>
-                    <span data-realtime-label>Connecting...</span>
-                </span>
-                <span id="admin-user-label" class="text-white small d-none d-md-inline"></span>
-                <button type="button" id="btn-admin-pw" class="btn btn-sm btn-outline-light" title="Change Password">
-                    <i class="bi bi-key"></i>
-                </button>
-                <a href="index.html" target="_blank" class="btn btn-sm btn-outline-light" title="Open Public Portal">
-                    <i class="bi bi-box-arrow-up-right"></i>
-                </a>
-                <button type="button" id="btn-admin-logout" class="btn btn-sm btn-danger">
-                    <i class="bi bi-box-arrow-right me-1"></i>Logout
-                </button>
-            </div>
         </div>
-    </nav>
+        <nav class="rt-sidebar-nav">
+            <div class="rt-nav-group">
+                <div class="rt-nav-label">Operations</div>
+                <a class="rt-nav-link" href="#overview" data-section="overview"><i class="bi bi-grid-1x2"></i>Overview</a>
+                <a class="rt-nav-link" href="#live" data-section="live"><i class="bi bi-broadcast"></i>Live Operations</a>
+                <a class="rt-nav-link" href="#dispatches" data-section="dispatches"><i class="bi bi-calendar2-week"></i>Dispatches &amp; Trips</a>
+                <a class="rt-nav-link" href="#monitor" data-section="monitor"><i class="bi bi-activity"></i>Tracking Monitor<span class="rt-count is-warning" id="nav-count-monitor" hidden></span></a>
+            </div>
+            <div class="rt-nav-group">
+                <div class="rt-nav-label">Communication</div>
+                <a class="rt-nav-link" href="#announcements" data-section="announcements"><i class="bi bi-megaphone"></i>Announcements</a>
+            </div>
+            <div class="rt-nav-group">
+                <div class="rt-nav-label">Fleet &amp; Network</div>
+                <a class="rt-nav-link" href="#buses" data-section="buses"><i class="bi bi-bus-front"></i>Buses</a>
+                <a class="rt-nav-link" href="#drivers" data-section="drivers"><i class="bi bi-person-vcard"></i>Drivers</a>
+                <a class="rt-nav-link" href="#terminals" data-section="terminals"><i class="bi bi-geo-alt"></i>Terminals</a>
+                <a class="rt-nav-link" href="#routes" data-section="routes"><i class="bi bi-signpost-split"></i>Routes &amp; ETAs</a>
+                <a class="rt-nav-link" href="#timekeepers" data-section="timekeepers"><i class="bi bi-person-badge"></i>Timekeepers</a>
+            </div>
+            <div class="rt-nav-group">
+                <div class="rt-nav-label">Insights</div>
+                <a class="rt-nav-link" href="#reports" data-section="reports"><i class="bi bi-bar-chart-line"></i>Reports</a>
+                <a class="rt-nav-link" href="#audit" data-section="audit"><i class="bi bi-journal-text"></i>Audit Logs</a>
+            </div>
+        </nav>
+        <div class="rt-sidebar-foot">
+            <a class="rt-nav-link" href="index.html" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i>Open public site</a>
+        </div>
+    </aside>
+    <div class="rt-sidebar-backdrop" data-close-nav></div>
 
-    <div class="admin-shell">
-        <!-- Sidebar Navigation -->
-        <aside class="admin-sidebar">
-            <div class="nav-section-label">Operations</div>
-            <a class="nav-link active" data-section="dashboard"><i class="bi bi-grid-1x2-fill"></i>Dashboard</a>
-            <a class="nav-link" data-section="dispatches"><i class="bi bi-calendar2-week-fill"></i>Dispatches &amp; Trips</a>
-            <a class="nav-link" data-section="governance"><i class="bi bi-shield-check"></i>Tracking &amp; Corrections</a>
-            <a class="nav-link" data-section="announcements"><i class="bi bi-megaphone-fill"></i>Announcements</a>
+    <!-- ================================================================ Main -->
+    <div class="rt-main">
+        <header class="rt-topbar">
+            <button class="btn btn-icon rt-menu-btn" id="btn-nav-toggle" aria-label="Open navigation"><i class="bi bi-list"></i></button>
+            <div class="rt-crumbs">
+                <div class="rt-crumbs-trail" id="crumb-trail"><span>Admin</span><span>Operations</span></div>
+                <div class="rt-crumbs-title" id="crumb-title">Overview</div>
+            </div>
+            <div class="rt-topbar-actions">
+                <span id="realtime-status-pill" class="realtime-pill" title="Live updates status">
+                    <span class="realtime-dot"></span>
+                    <span data-realtime-label>Connecting…</span>
+                </span>
+                <button class="btn btn-ghost btn-sm d-none d-md-inline-flex" id="btn-auto-refresh" aria-pressed="true" title="Refresh this page automatically">
+                    <i class="bi bi-arrow-repeat"></i><span>Auto-refresh</span>
+                </button>
+                <div class="dropdown">
+                    <button class="rt-user-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
+                        <span class="rt-avatar" id="user-avatar">—</span>
+                        <span class="d-none d-sm-block text-start">
+                            <span class="d-block rt-fw-600 rt-ink rt-small" id="user-name">—</span>
+                            <span class="d-block rt-xs rt-muted" id="user-handle"></span>
+                        </span>
+                        <i class="bi bi-chevron-down rt-xs rt-muted"></i>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                        <li class="dropdown-header">Signed in as administrator</li>
+                        <li><button class="dropdown-item" id="btn-admin-pw"><i class="bi bi-key"></i>Change password</button></li>
+                        <li><a class="dropdown-item" href="index.html" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i>Open public site</a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><button class="dropdown-item text-danger" id="btn-admin-logout"><i class="bi bi-box-arrow-right"></i>Sign out</button></li>
+                    </ul>
+                </div>
+            </div>
+        </header>
 
-            <div class="nav-section-label">Fleet &amp; Network</div>
-            <a class="nav-link" data-section="buses"><i class="bi bi-bus-front-fill"></i>Buses</a>
-            <a class="nav-link" data-section="drivers"><i class="bi bi-person-vcard-fill"></i>Drivers</a>
-            <a class="nav-link" data-section="terminals"><i class="bi bi-geo-alt-fill"></i>Terminals</a>
-            <a class="nav-link" data-section="routes"><i class="bi bi-signpost-split-fill"></i>Routes &amp; ETAs</a>
-            <a class="nav-link" data-section="timekeepers"><i class="bi bi-people-fill"></i>Timekeepers</a>
+        <main class="rt-content" id="main">
 
-            <div class="nav-section-label">Analytics</div>
-            <a class="nav-link" data-section="reports"><i class="bi bi-bar-chart-line-fill"></i>Reports &amp; Audit</a>
-        </aside>
-
-        <!-- Main Workspace -->
-        <main class="admin-main">
-            <!-- SECTION: Dashboard -->
-            <section id="sec-dashboard" class="admin-section">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h4 class="fw-bold mb-0">Operations Overview</h4>
-                    <div class="d-flex align-items-center gap-2">
-                        <input type="date" id="dash-date" class="form-control form-control-sm" style="width: 160px;">
-                        <button class="btn btn-sm btn-primary" id="btn-dash-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+            <!-- ======================================================== Overview -->
+            <section class="rt-section" id="sec-overview" data-trail="Operations">
+                <div class="rt-page-head">
+                    <div>
+                        <h1 id="ov-greeting">Overview</h1>
+                        <p id="ov-sub">Today on the Mati–Davao corridor.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <input type="date" class="form-control form-control-sm" id="dash-date" aria-label="Operating date">
+                        <button class="btn btn-secondary btn-sm" id="btn-dash-refresh"><i class="bi bi-arrow-clockwise"></i>Refresh</button>
                     </div>
                 </div>
-                <div id="dash-kpis" class="row g-3 mb-4"></div>
-                <div class="row g-3">
-                    <div class="col-12 col-lg-5">
-                        <div class="dm-card p-3 h-100">
-                            <h6 class="fw-bold mb-3">Trips by Lifecycle State</h6>
-                            <div id="dash-status-breakdown" class="d-flex flex-column gap-2"></div>
+                <div class="rt-stats" id="ov-kpis"></div>
+                <div class="rt-grid-2 rt-mt-section">
+                    <div class="rt-card">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-bar-chart-steps"></i>Trips by lifecycle</h2>
+                                <p class="rt-card-sub" id="ov-lifecycle-sub"></p>
+                            </div>
+                            <a class="rt-link-arrow" href="#dispatches">All trips<i class="bi bi-arrow-right"></i></a>
+                        </div>
+                        <div class="rt-card-body" id="ov-lifecycle"></div>
+                    </div>
+                    <div class="rt-card">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-exclamation-diamond"></i>Needs attention</h2>
+                                <p class="rt-card-sub">Items waiting on an administrator</p>
+                            </div>
+                        </div>
+                        <ul class="rt-attn" id="ov-attention"></ul>
+                    </div>
+                </div>
+                <div class="rt-card rt-mt-section">
+                    <div class="rt-card-header">
+                        <div>
+                            <h2 class="rt-card-title"><i class="bi bi-geo-alt"></i>Terminal coverage</h2>
+                            <p class="rt-card-sub" id="ov-coverage-sub"></p>
+                        </div>
+                        <a class="rt-link-arrow" href="#terminals">Manage terminals<i class="bi bi-arrow-right"></i></a>
+                    </div>
+                    <div class="rt-card-body"><div class="rt-term-grid" id="ov-coverage"></div></div>
+                </div>
+                <div class="rt-card rt-mt-section">
+                    <div class="rt-card-header">
+                        <div>
+                            <h2 class="rt-card-title"><i class="bi bi-clock-history"></i>Recent activity</h2>
+                            <p class="rt-card-sub">Operational changes. Sign-ins are in Audit Logs.</p>
+                        </div>
+                        <a class="rt-link-arrow" href="#audit">Audit logs<i class="bi bi-arrow-right"></i></a>
+                    </div>
+                    <ul class="rt-feed" id="ov-activity"></ul>
+                </div>
+            </section>
+
+            <!-- ======================================================== Live operations -->
+            <section class="rt-section" id="sec-live" data-trail="Operations">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Live Operations</h1>
+                        <p>Every bus on today's schedule, placed at its last terminal check-in. Positions update as timekeepers log events.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <div class="rt-seg" id="live-route-seg" role="group" aria-label="Route">
+                            <button type="button" data-value="" class="active" aria-pressed="true">All routes</button>
+                            <button type="button" data-value="MATI-DAVAO" aria-pressed="false">Mati → Davao</button>
+                            <button type="button" data-value="DAVAO-MATI" aria-pressed="false">Davao → Mati</button>
                         </div>
                     </div>
-                    <div class="col-12 col-lg-7">
-                        <div class="dm-card p-3 h-100">
-                            <h6 class="fw-bold mb-3">Recent Operational Activity</h6>
-                            <div id="dash-recent-activity" class="small"></div>
+                </div>
+                <div class="rt-live">
+                    <div class="rt-map-wrap">
+                        <div id="live-map" class="rt-map" role="region" aria-label="Corridor map"></div>
+                        <div id="live-legend-slot"></div>
+                    </div>
+                    <div class="rt-card rt-live-side">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-bus-front"></i>Buses on the road</h2>
+                                <p class="rt-card-sub" id="live-summary"></p>
+                            </div>
                         </div>
+                        <div class="rt-live-list" id="live-list"></div>
+                        <div class="rt-live-detail" id="live-detail" hidden></div>
                     </div>
                 </div>
             </section>
 
-            <!-- SECTION: Dispatches & Trips -->
-            <section id="sec-dispatches" class="admin-section d-none">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h4 class="fw-bold mb-0">Daily Dispatches &amp; Trip Scheduling</h4>
-                    <div class="d-flex flex-wrap gap-2">
-                        <input type="date" id="ops-date" class="form-control form-control-sm" style="width: 160px;">
-                        <button class="btn btn-sm btn-outline-primary" id="btn-new-dispatch"><i class="bi bi-plus-circle me-1"></i>New Dispatch</button>
-                        <button class="btn btn-sm btn-primary" id="btn-new-trip"><i class="bi bi-plus-lg me-1"></i>Schedule Trip</button>
+            <!-- ======================================================== Dispatches & trips -->
+            <section class="rt-section" id="sec-dispatches" data-trail="Operations">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Dispatches &amp; Trips</h1>
+                        <p>Schedule trips, assign buses to the day, and follow each trip's checkpoints.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <input type="date" class="form-control form-control-sm" id="ops-date" aria-label="Operating date">
+                        <button class="btn btn-secondary btn-sm" id="btn-new-dispatch"><i class="bi bi-calendar-plus"></i>New dispatch</button>
+                        <button class="btn btn-brand btn-sm" id="btn-new-trip"><i class="bi bi-plus-lg"></i>Schedule a trip</button>
                     </div>
                 </div>
-
-                <ul class="nav nav-pills mb-3">
-                    <li class="nav-item"><button class="nav-link active btn-sm" data-bs-toggle="pill" data-bs-target="#ops-trips-pane">Scheduled &amp; Active Trips</button></li>
-                    <li class="nav-item"><button class="nav-link btn-sm" data-bs-toggle="pill" data-bs-target="#ops-dispatches-pane">Daily Bus Dispatches</button></li>
-                </ul>
-
-                <div class="tab-content">
-                    <div class="tab-pane fade show active" id="ops-trips-pane">
-                        <div class="dm-card overflow-hidden">
-                            <div class="table-responsive">
-                                <table class="table table-hover mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Trip Code &amp; Route</th>
-                                            <th>Bus &amp; Driver</th>
-                                            <th>Schedule</th>
-                                            <th>Status &amp; Latest</th>
-                                            <th class="text-end">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="trips-tbody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="tab-pane fade" id="ops-dispatches-pane">
-                        <div class="dm-card overflow-hidden">
-                            <div class="table-responsive">
-                                <table class="table table-hover mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Date</th>
-                                            <th>Bus</th>
-                                            <th>Default Driver</th>
-                                            <th>Trips</th>
-                                            <th>Status</th>
-                                            <th class="text-end">Actions</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="dispatches-tbody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+                <div class="rt-stats mb-3" id="ops-kpis"></div>
+                <div class="rt-tabs mb-3" id="ops-tabs" role="tablist">
+                    <button type="button" data-tab="ops-pane-trips" class="active" role="tab">Trips <span class="rt-count" id="ops-count-trips">0</span></button>
+                    <button type="button" data-tab="ops-pane-dispatches" role="tab">Daily dispatches <span class="rt-count" id="ops-count-dispatches">0</span></button>
                 </div>
-            </section>
-
-            <!-- SECTION: Tracking Governance -->
-            <section id="sec-governance" class="admin-section d-none">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="fw-bold mb-0">Tracking Governance</h4>
-                    <button class="btn btn-sm btn-outline-primary" id="btn-gov-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
-                </div>
-
-                <ul class="nav nav-tabs mb-3">
-                    <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#gov-corr-pane">Correction Requests</button></li>
-                    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#gov-delays-pane">Delay Reports</button></li>
-                    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#gov-delayed-sub-pane">Delayed Submissions</button></li>
-                </ul>
-
-                <div class="tab-content">
-                    <div class="tab-pane fade show active" id="gov-corr-pane">
-                        <div class="dm-card overflow-hidden">
-                            <div class="table-responsive">
-                                <table class="table table-hover mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Trip / Terminal</th>
-                                            <th>Current vs Requested</th>
-                                            <th>Reason &amp; Requester</th>
-                                            <th>Status</th>
-                                            <th class="text-end">Review</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="gov-corr-tbody"></tbody>
-                                </table>
-                            </div>
-                        </div>
+                <div id="ops-pane-trips" class="rt-card rt-table-card">
+                    <div class="rt-toolbar">
+                        <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, bus, plate or driver" data-table-search aria-label="Search trips"></label>
+                        <select class="form-select form-select-sm" data-table-filter="route" aria-label="Filter by route">
+                            <option value="">All routes</option>
+                            <option value="MATI-DAVAO">Mati → Davao</option>
+                            <option value="DAVAO-MATI">Davao → Mati</option>
+                        </select>
+                        <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
+                            <option value="">All statuses</option>
+                            <option value="scheduled">Scheduled</option>
+                            <option value="active">On the road</option>
+                            <option value="delayed">Delayed</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                        <span class="rt-toolbar-count" data-table-count></span>
                     </div>
-                    <div class="tab-pane fade" id="gov-delays-pane">
-                        <div class="dm-card overflow-hidden">
-                            <div class="table-responsive">
-                                <table class="table table-hover mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Trip</th>
-                                            <th>Terminal</th>
-                                            <th>Est. Delay</th>
-                                            <th>Reason</th>
-                                            <th>Status</th>
-                                            <th class="text-end">Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="gov-delays-tbody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="tab-pane fade" id="gov-delayed-sub-pane">
-                        <div class="dm-card overflow-hidden">
-                            <div class="table-responsive">
-                                <table class="table table-hover mb-0">
-                                    <thead class="table-light">
-                                        <tr>
-                                            <th>Trip &amp; Checkpoint</th>
-                                            <th>Event Time</th>
-                                            <th>Recorded At</th>
-                                            <th>Delay Reason</th>
-                                            <th>Recorded By</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="gov-delayed-sub-tbody"></tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- SECTION: Announcements -->
-            <section id="sec-announcements" class="admin-section d-none">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="fw-bold mb-0">Public Announcements &amp; Advisories</h4>
-                    <button class="btn btn-sm btn-primary" id="btn-new-announcement"><i class="bi bi-plus-lg me-1"></i>New Announcement</button>
-                </div>
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
+                    <div class="rt-table-scroll">
+                        <table class="rt-table is-stack">
+                            <thead>
                                 <tr>
-                                    <th>Title &amp; Category</th>
-                                    <th>Scope</th>
-                                    <th>Status</th>
-                                    <th>Published / Expires</th>
-                                    <th class="text-end">Actions</th>
+                                    <th data-sort="code">Trip</th>
+                                    <th data-sort="bus">Bus</th>
+                                    <th data-sort="departure">Departure</th>
+                                    <th data-sort="arrival">Arrival</th>
+                                    <th data-sort="status">Status</th>
+                                    <th>Last report</th>
+                                    <th class="text-end"><span class="rt-sr-only">Actions</span></th>
                                 </tr>
                             </thead>
-                            <tbody id="announcements-tbody"></tbody>
+                            <tbody data-table-body></tbody>
                         </table>
                     </div>
+                    <div class="rt-pager" data-table-pager hidden></div>
                 </div>
-            </section>
-
-            <!-- SECTION: Buses -->
-            <section id="sec-buses" class="admin-section d-none">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="fw-bold mb-0">Bus Fleet Management</h4>
-                    <button class="btn btn-sm btn-primary" id="btn-new-bus"><i class="bi bi-plus-lg me-1"></i>Add Bus</button>
-                </div>
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
+                <div id="ops-pane-dispatches" class="rt-card rt-table-card" hidden>
+                    <div class="rt-toolbar">
+                        <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search bus or driver" data-table-search aria-label="Search dispatches"></label>
+                        <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
+                            <option value="">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                        </select>
+                        <span class="rt-toolbar-count" data-table-count></span>
+                    </div>
+                    <div class="rt-table-scroll">
+                        <table class="rt-table is-stack">
+                            <thead>
                                 <tr>
-                                    <th>Bus Number</th>
-                                    <th>Plate Number</th>
-                                    <th>Type</th>
-                                    <th>Seats</th>
-                                    <th>Status</th>
-                                    <th class="text-end">Actions</th>
+                                    <th data-sort="bus">Bus</th>
+                                    <th data-sort="driver">Default driver</th>
+                                    <th data-sort="trips">Trips</th>
+                                    <th data-sort="status">Status</th>
+                                    <th>Remarks</th>
+                                    <th class="text-end"><span class="rt-sr-only">Actions</span></th>
                                 </tr>
                             </thead>
-                            <tbody id="buses-tbody"></tbody>
+                            <tbody data-table-body></tbody>
                         </table>
+                    </div>
+                    <div class="rt-pager" data-table-pager hidden></div>
+                </div>
+            </section>
+
+            <!-- ======================================================== Tracking monitor -->
+            <section class="rt-section" id="sec-monitor" data-trail="Operations">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Tracking Monitor</h1>
+                        <p>Check that timekeepers are reporting on time, and review corrections, delays and late entries.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-secondary btn-sm" id="btn-gov-refresh"><i class="bi bi-arrow-clockwise"></i>Refresh</button>
+                    </div>
+                </div>
+                <div class="rt-stats mb-3" id="mon-kpis"></div>
+                <div class="rt-tabs mb-3" id="mon-tabs" role="tablist">
+                    <button type="button" data-tab="mon-pane-fresh" class="active" role="tab">Report freshness <span class="rt-count" id="mon-count-fresh">0</span></button>
+                    <button type="button" data-tab="mon-pane-tk" role="tab">Timekeeper activity</button>
+                    <button type="button" data-tab="mon-pane-corr" role="tab">Correction requests <span class="rt-count" id="mon-count-corr">0</span></button>
+                    <button type="button" data-tab="mon-pane-delays" role="tab">Delay reports <span class="rt-count" id="mon-count-delays">0</span></button>
+                    <button type="button" data-tab="mon-pane-late" role="tab">Late entries <span class="rt-count" id="mon-count-late">0</span></button>
+                </div>
+
+                <div id="mon-pane-fresh">
+                    <div class="rt-callout is-info mb-3">
+                        <i class="bi bi-info-circle"></i>
+                        <div>A trip is <strong>overdue</strong> when its next checkpoint was expected more than 15 minutes ago with no report. Where a segment has no configured time, a trip is flagged after 90 minutes without a report. Estimates come from Routes &amp; ETAs.</div>
+                    </div>
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-toolbar">
+                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip or bus" data-table-search aria-label="Search trips"></label>
+                            <select class="form-select form-select-sm" data-table-filter="state" aria-label="Filter by state">
+                                <option value="">All open trips</option>
+                                <option value="attention">Needs attention</option>
+                                <option value="ok">Reporting normally</option>
+                                <option value="waiting">Waiting to depart</option>
+                            </select>
+                            <span class="rt-toolbar-count" data-table-count></span>
+                        </div>
+                        <div class="rt-table-scroll">
+                            <table class="rt-table is-stack">
+                                <thead>
+                                    <tr>
+                                        <th data-sort="trip">Trip</th>
+                                        <th data-sort="last">Last report</th>
+                                        <th>Next checkpoint</th>
+                                        <th data-sort="health">Reporting</th>
+                                        <th class="text-end"><span class="rt-sr-only">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody data-table-body></tbody>
+                            </table>
+                        </div>
+                        <div class="rt-pager" data-table-pager hidden></div>
+                    </div>
+                </div>
+
+                <div id="mon-pane-tk" hidden>
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-toolbar">
+                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search terminal or timekeeper" data-table-search aria-label="Search terminals"></label>
+                            <span class="rt-toolbar-count" data-table-count></span>
+                        </div>
+                        <div class="rt-table-scroll">
+                            <table class="rt-table is-stack">
+                                <thead>
+                                    <tr>
+                                        <th data-sort="terminal">Terminal</th>
+                                        <th data-sort="tk">Timekeeper</th>
+                                        <th data-sort="arr">Arrivals</th>
+                                        <th data-sort="dep">Departures</th>
+                                        <th data-sort="late">Late entries</th>
+                                        <th data-sort="corr">Corrected</th>
+                                        <th data-sort="delays">Active delays</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-table-body></tbody>
+                            </table>
+                        </div>
+                        <div class="rt-pager" data-table-pager hidden></div>
+                    </div>
+                </div>
+
+                <div id="mon-pane-corr" hidden>
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-toolbar">
+                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, terminal or timekeeper" data-table-search aria-label="Search corrections"></label>
+                            <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
+                                <option value="pending">Pending</option>
+                                <option value="approved">Approved</option>
+                                <option value="rejected">Rejected</option>
+                                <option value="">All</option>
+                            </select>
+                            <span class="rt-toolbar-count" data-table-count></span>
+                        </div>
+                        <div class="rt-table-scroll">
+                            <table class="rt-table is-stack">
+                                <thead>
+                                    <tr>
+                                        <th data-sort="trip">Trip &amp; checkpoint</th>
+                                        <th>Change</th>
+                                        <th>Reason</th>
+                                        <th data-sort="status">Status</th>
+                                        <th class="text-end"><span class="rt-sr-only">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody data-table-body></tbody>
+                            </table>
+                        </div>
+                        <div class="rt-pager" data-table-pager hidden></div>
+                    </div>
+                </div>
+
+                <div id="mon-pane-delays" hidden>
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-toolbar">
+                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, terminal or reason" data-table-search aria-label="Search delays"></label>
+                            <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
+                                <option value="active">Active</option>
+                                <option value="resolved">Resolved</option>
+                                <option value="">All</option>
+                            </select>
+                            <span class="rt-toolbar-count" data-table-count></span>
+                        </div>
+                        <div class="rt-table-scroll">
+                            <table class="rt-table is-stack">
+                                <thead>
+                                    <tr>
+                                        <th data-sort="trip">Trip</th>
+                                        <th data-sort="terminal">Reported at</th>
+                                        <th data-sort="mins">Est. delay</th>
+                                        <th>Reason</th>
+                                        <th data-sort="status">Status</th>
+                                        <th class="text-end"><span class="rt-sr-only">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody data-table-body></tbody>
+                            </table>
+                        </div>
+                        <div class="rt-pager" data-table-pager hidden></div>
+                    </div>
+                </div>
+
+                <div id="mon-pane-late" hidden>
+                    <div class="rt-callout is-info mb-3">
+                        <i class="bi bi-info-circle"></i>
+                        <div>Late entries are checkpoint events a timekeeper recorded after the fact, with the actual event time and a reason.</div>
+                    </div>
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-toolbar">
+                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, terminal or timekeeper" data-table-search aria-label="Search late entries"></label>
+                            <span class="rt-toolbar-count" data-table-count></span>
+                        </div>
+                        <div class="rt-table-scroll">
+                            <table class="rt-table is-stack">
+                                <thead>
+                                    <tr>
+                                        <th data-sort="trip">Trip &amp; checkpoint</th>
+                                        <th data-sort="event">Event time</th>
+                                        <th data-sort="recorded">Recorded</th>
+                                        <th data-sort="lag">Lag</th>
+                                        <th>Reason</th>
+                                        <th data-sort="by">Recorded by</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-table-body></tbody>
+                            </table>
+                        </div>
+                        <div class="rt-pager" data-table-pager hidden></div>
                     </div>
                 </div>
             </section>
 
-            <!-- SECTION: Drivers -->
-            <section id="sec-drivers" class="admin-section d-none">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="fw-bold mb-0">Drivers Management</h4>
-                    <button class="btn btn-sm btn-primary" id="btn-new-driver"><i class="bi bi-plus-lg me-1"></i>Add Driver</button>
+            <!-- ======================================================== Announcements -->
+            <section class="rt-section" id="sec-announcements" data-trail="Communication">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Announcements</h1>
+                        <p>Published announcements appear as advisories on the public site until they expire or are archived.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-brand btn-sm" id="btn-new-announcement"><i class="bi bi-plus-lg"></i>New announcement</button>
+                    </div>
                 </div>
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
+                <div class="rt-tabs mb-3" id="ann-tabs" role="tablist">
+                    <button type="button" data-tab="ann-pane-published" class="active" role="tab">Published <span class="rt-count" id="ann-count-published">0</span></button>
+                    <button type="button" data-tab="ann-pane-draft" role="tab">Drafts <span class="rt-count" id="ann-count-draft">0</span></button>
+                    <button type="button" data-tab="ann-pane-archived" role="tab">Archived <span class="rt-count" id="ann-count-archived">0</span></button>
+                </div>
+                <div class="rt-card" id="ann-pane-published"></div>
+                <div class="rt-card" id="ann-pane-draft" hidden></div>
+                <div class="rt-card" id="ann-pane-archived" hidden></div>
+            </section>
+
+            <!-- ======================================================== Buses -->
+            <section class="rt-section" id="sec-buses" data-trail="Fleet &amp; Network">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Buses</h1>
+                        <p>The fleet. Only active buses can be dispatched.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-brand btn-sm" id="btn-new-bus"><i class="bi bi-plus-lg"></i>Add bus</button>
+                    </div>
+                </div>
+                <div class="rt-card rt-table-card" id="buses-table">
+                    <div class="rt-toolbar">
+                        <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search bus or plate number" data-table-search aria-label="Search buses"></label>
+                        <select class="form-select form-select-sm" data-table-filter="type" aria-label="Filter by type">
+                            <option value="">All types</option>
+                            <option value="ac">Aircon</option>
+                            <option value="non_ac">Non-aircon</option>
+                        </select>
+                        <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
+                            <option value="">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="maintenance">Maintenance</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                        <span class="rt-toolbar-count" data-table-count></span>
+                    </div>
+                    <div class="rt-table-scroll">
+                        <table class="rt-table is-stack">
+                            <thead>
                                 <tr>
-                                    <th>Full Name</th>
-                                    <th>License Number</th>
+                                    <th data-sort="number">Bus</th>
+                                    <th data-sort="plate">Plate number</th>
+                                    <th data-sort="type">Type</th>
+                                    <th data-sort="seats">Seats</th>
+                                    <th data-sort="status">Status</th>
+                                    <th>Notes</th>
+                                    <th class="text-end"><span class="rt-sr-only">Actions</span></th>
+                                </tr>
+                            </thead>
+                            <tbody data-table-body></tbody>
+                        </table>
+                    </div>
+                    <div class="rt-pager" data-table-pager hidden></div>
+                </div>
+            </section>
+
+            <!-- ======================================================== Drivers -->
+            <section class="rt-section" id="sec-drivers" data-trail="Fleet &amp; Network">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Drivers</h1>
+                        <p>Driver records. License numbers are shown only here, to administrators.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-brand btn-sm" id="btn-new-driver"><i class="bi bi-plus-lg"></i>Add driver</button>
+                    </div>
+                </div>
+                <div class="rt-card rt-table-card" id="drivers-table">
+                    <div class="rt-toolbar">
+                        <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search name, license or contact" data-table-search aria-label="Search drivers"></label>
+                        <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
+                            <option value="">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                        <span class="rt-toolbar-count" data-table-count></span>
+                    </div>
+                    <div class="rt-table-scroll">
+                        <table class="rt-table is-stack">
+                            <thead>
+                                <tr>
+                                    <th data-sort="name">Driver</th>
+                                    <th data-sort="license">License number</th>
                                     <th>Contact</th>
-                                    <th>Status</th>
-                                    <th class="text-end">Actions</th>
+                                    <th data-sort="status">Status</th>
+                                    <th class="text-end"><span class="rt-sr-only">Actions</span></th>
                                 </tr>
                             </thead>
-                            <tbody id="drivers-tbody"></tbody>
+                            <tbody data-table-body></tbody>
                         </table>
                     </div>
+                    <div class="rt-pager" data-table-pager hidden></div>
                 </div>
             </section>
 
-            <!-- SECTION: Terminals -->
-            <section id="sec-terminals" class="admin-section d-none">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="fw-bold mb-0">Terminals / Checkpoints</h4>
-                    <button class="btn btn-sm btn-primary" id="btn-new-terminal"><i class="bi bi-plus-lg me-1"></i>Add Terminal</button>
+            <!-- ======================================================== Terminals -->
+            <section class="rt-section" id="sec-terminals" data-trail="Fleet &amp; Network">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Terminals</h1>
+                        <p>Checkpoints along the corridor. Each terminal has at most one timekeeper.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-brand btn-sm" id="btn-new-terminal"><i class="bi bi-plus-lg"></i>Add terminal</button>
+                    </div>
                 </div>
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
+                <div class="rt-card rt-table-card" id="terminals-table">
+                    <div class="rt-toolbar">
+                        <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search terminal, code or timekeeper" data-table-search aria-label="Search terminals"></label>
+                        <select class="form-select form-select-sm" data-table-filter="coverage" aria-label="Filter by coverage">
+                            <option value="">All terminals</option>
+                            <option value="assigned">Has timekeeper</option>
+                            <option value="unassigned">No timekeeper</option>
+                            <option value="inactive">Inactive</option>
+                        </select>
+                        <span class="rt-toolbar-count" data-table-count></span>
+                    </div>
+                    <div class="rt-table-scroll">
+                        <table class="rt-table is-stack">
+                            <thead>
                                 <tr>
-                                    <th>Code</th>
-                                    <th>Name &amp; Location</th>
-                                    <th>Assigned Timekeeper (1-to-1)</th>
-                                    <th>Status</th>
-                                    <th class="text-end">Actions</th>
+                                    <th data-sort="code">Code</th>
+                                    <th data-sort="name">Terminal</th>
+                                    <th data-sort="tk">Timekeeper</th>
+                                    <th data-sort="status">Status</th>
+                                    <th class="text-end"><span class="rt-sr-only">Actions</span></th>
                                 </tr>
                             </thead>
-                            <tbody id="terminals-tbody"></tbody>
+                            <tbody data-table-body></tbody>
                         </table>
                     </div>
+                    <div class="rt-pager" data-table-pager hidden></div>
                 </div>
             </section>
 
-            <!-- SECTION: Routes & Segment ETAs -->
-            <section id="sec-routes" class="admin-section d-none">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="fw-bold mb-0">Routes &amp; Configurable Segment ETA Durations</h4>
-                    <button class="btn btn-sm btn-outline-primary" id="btn-routes-refresh"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+            <!-- ======================================================== Routes -->
+            <section class="rt-section" id="sec-routes" data-trail="Fleet &amp; Network">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Routes &amp; ETAs</h1>
+                        <p>Travel minutes between consecutive checkpoints. Arrival estimates on the public site are built from these times.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-secondary btn-sm" id="btn-routes-refresh"><i class="bi bi-arrow-clockwise"></i>Reload</button>
+                    </div>
                 </div>
-                <div id="routes-container" class="d-flex flex-column gap-3"></div>
+                <div class="rt-route-cols" id="routes-container"></div>
             </section>
 
-            <!-- SECTION: Timekeepers -->
-            <section id="sec-timekeepers" class="admin-section d-none">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="fw-bold mb-0">Timekeepers &amp; 1-to-1 Terminal Assignments</h4>
-                    <button class="btn btn-sm btn-primary" id="btn-new-timekeeper"><i class="bi bi-person-plus-fill me-1"></i>Add Timekeeper</button>
+            <!-- ======================================================== Timekeepers -->
+            <section class="rt-section" id="sec-timekeepers" data-trail="Fleet &amp; Network">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Timekeepers</h1>
+                        <p>Terminal staff accounts. Administrators create accounts and assign one terminal per timekeeper.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-brand btn-sm" id="btn-new-timekeeper"><i class="bi bi-person-plus"></i>Create account</button>
+                    </div>
                 </div>
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
+                <div class="rt-card rt-table-card" id="timekeepers-table">
+                    <div class="rt-toolbar">
+                        <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search name, username, email or terminal" data-table-search aria-label="Search timekeepers"></label>
+                        <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
+                            <option value="">All accounts</option>
+                            <option value="active">Active</option>
+                            <option value="inactive">Inactive</option>
+                            <option value="unassigned">No terminal</option>
+                        </select>
+                        <span class="rt-toolbar-count" data-table-count></span>
+                    </div>
+                    <div class="rt-table-scroll">
+                        <table class="rt-table is-stack">
+                            <thead>
                                 <tr>
-                                    <th>Timekeeper</th>
-                                    <th>Email</th>
-                                    <th>Assigned Terminal</th>
-                                    <th>Status</th>
-                                    <th class="text-end">Actions</th>
+                                    <th data-sort="name">Timekeeper</th>
+                                    <th data-sort="terminal">Terminal</th>
+                                    <th data-sort="login">Last sign-in</th>
+                                    <th data-sort="status">Status</th>
+                                    <th class="text-end"><span class="rt-sr-only">Actions</span></th>
                                 </tr>
                             </thead>
-                            <tbody id="timekeepers-tbody"></tbody>
+                            <tbody data-table-body></tbody>
                         </table>
                     </div>
+                    <div class="rt-pager" data-table-pager hidden></div>
                 </div>
             </section>
 
-            <!-- SECTION: Reports & Audit Logs -->
-            <section id="sec-reports" class="admin-section d-none">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <h4 class="fw-bold mb-0">Operational Reports &amp; Audit Logs</h4>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                        <input type="date" id="rep-from" class="form-control form-control-sm" style="width: 145px;">
-                        <span class="small text-muted">to</span>
-                        <input type="date" id="rep-to" class="form-control form-control-sm" style="width: 145px;">
-                        <button class="btn btn-sm btn-primary" id="btn-run-reports"><i class="bi bi-play-fill me-1"></i>Generate</button>
+            <!-- ======================================================== Reports -->
+            <section class="rt-section" id="sec-reports" data-trail="Insights">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Reports</h1>
+                        <p id="rep-period-label">Operations summary for the selected period.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <div class="rt-seg" id="rep-range-seg" role="group" aria-label="Date range">
+                            <button type="button" data-value="0" aria-pressed="false">Today</button>
+                            <button type="button" data-value="6" class="active" aria-pressed="true">7 days</button>
+                            <button type="button" data-value="29" aria-pressed="false">30 days</button>
+                        </div>
+                        <input type="date" class="form-control form-control-sm" id="rep-from" aria-label="From date">
+                        <span class="rt-muted rt-small">to</span>
+                        <input type="date" class="form-control form-control-sm" id="rep-to" aria-label="To date">
+                        <button class="btn btn-secondary btn-sm" id="btn-run-reports"><i class="bi bi-arrow-clockwise"></i>Run</button>
                     </div>
                 </div>
-
-                <div class="row g-3 mb-4">
-                    <div class="col-12 col-lg-6">
-                        <div class="dm-card p-3 h-100">
-                            <h6 class="fw-bold mb-2">Daily Operations Summary</h6>
-                            <div id="rep-daily-box" class="small text-muted">Loading...</div>
+                <div class="rt-stats" id="rep-kpis"></div>
+                <div class="rt-grid-2 rt-mt-section">
+                    <div class="rt-card">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-bar-chart"></i>Trips per day</h2>
+                                <p class="rt-card-sub">Completed, cancelled and delayed trips</p>
+                            </div>
+                            <div class="rt-seg is-sm" id="rep-chart-seg" role="group" aria-label="View">
+                                <button type="button" data-value="chart" class="active" aria-pressed="true"><i class="bi bi-bar-chart"></i>Chart</button>
+                                <button type="button" data-value="table" aria-pressed="false"><i class="bi bi-table"></i>Table</button>
+                            </div>
+                        </div>
+                        <div class="rt-card-body" id="rep-daily"></div>
+                    </div>
+                    <div class="rt-card">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-hourglass-split"></i>Delays</h2>
+                                <p class="rt-card-sub">Delay reports filed by timekeepers</p>
+                            </div>
+                        </div>
+                        <div class="rt-card-body" id="rep-delays"></div>
+                    </div>
+                </div>
+                <div class="rt-grid-2 rt-mt-section">
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-signpost-split"></i>By route</h2>
+                                <p class="rt-card-sub">Trips per direction in the period</p>
+                            </div>
+                        </div>
+                        <div class="rt-table-scroll" id="rep-routes"></div>
+                    </div>
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-bus-front"></i>Bus operations</h2>
+                                <p class="rt-card-sub">Trips by bus type in the period</p>
+                            </div>
+                        </div>
+                        <div class="rt-table-scroll" id="rep-bustypes"></div>
+                    </div>
+                </div>
+                <div class="rt-card rt-table-card rt-mt-section">
+                    <div class="rt-card-header">
+                        <div>
+                            <h2 class="rt-card-title"><i class="bi bi-geo-alt"></i>Terminal activity</h2>
+                            <p class="rt-card-sub" id="rep-term-date-label"></p>
                         </div>
                     </div>
-                    <div class="col-12 col-lg-6">
-                        <div class="dm-card p-3 h-100">
-                            <h6 class="fw-bold mb-2">Delay &amp; Compliance Analysis</h6>
-                            <div id="rep-delay-box" class="small text-muted">Loading...</div>
-                        </div>
+                    <div class="rt-table-scroll" id="rep-terminals"></div>
+                </div>
+            </section>
+
+            <!-- ======================================================== Audit -->
+            <section class="rt-section" id="sec-audit" data-trail="Insights">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Audit Logs</h1>
+                        <p>Every change made in Routify, with who made it and when.</p>
                     </div>
                 </div>
-
-                <div class="dm-card p-3 mb-4">
-                    <h6 class="fw-bold mb-2">Terminal Staffing &amp; Activity (<span id="rep-term-date-label"></span>)</h6>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-hover mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Checkpoint</th>
-                                    <th>Assigned Timekeeper</th>
-                                    <th>Arrivals</th>
-                                    <th>Departures</th>
-                                    <th>Delayed Logs</th>
-                                    <th>Active Delays</th>
-                                </tr>
-                            </thead>
-                            <tbody id="rep-terminals-tbody"></tbody>
-                        </table>
+                <div class="rt-card rt-table-card">
+                    <div class="rt-toolbar">
+                        <select class="form-select form-select-sm" id="audit-entity" aria-label="Filter by area">
+                            <option value="">All areas</option>
+                            <option value="trip">Trips</option>
+                            <option value="daily_dispatch">Dispatches</option>
+                            <option value="tracking_update">Tracking updates</option>
+                            <option value="tracking_correction_request">Correction requests</option>
+                            <option value="delay_report">Delays</option>
+                            <option value="announcement">Announcements</option>
+                            <option value="bus">Buses</option>
+                            <option value="driver">Drivers</option>
+                            <option value="terminal">Terminals</option>
+                            <option value="route">Routes</option>
+                            <option value="user">Accounts &amp; sign-ins</option>
+                            <option value="timekeeper_assignment">Timekeeper assignments</option>
+                        </select>
+                        <label class="rt-search"><i class="bi bi-funnel"></i><input type="search" class="form-control form-control-sm" id="audit-action" placeholder="Exact action, e.g. trip.cancelled" aria-label="Filter by action"></label>
+                        <span class="rt-toolbar-count" id="audit-count"></span>
                     </div>
-                </div>
-
-                <div class="dm-card p-3">
-                    <h6 class="fw-bold mb-2">System Audit Activity Logs</h6>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-hover mb-0">
-                            <thead class="table-light">
+                    <div class="rt-table-scroll">
+                        <table class="rt-table is-stack">
+                            <thead>
                                 <tr>
-                                    <th>Timestamp</th>
-                                    <th>Actor</th>
+                                    <th>When</th>
+                                    <th>Who</th>
                                     <th>Action</th>
                                     <th>Summary</th>
                                 </tr>
                             </thead>
-                            <tbody id="audit-logs-tbody"></tbody>
+                            <tbody id="audit-tbody"></tbody>
                         </table>
                     </div>
+                    <div class="rt-pager" id="audit-pager" hidden></div>
                 </div>
             </section>
         </main>
     </div>
+</div>
 
-    <!-- Reusable Dynamic Modal (for CRUD, Scheduling, Assignments, Segment ETAs, Timeline) -->
-    <div class="modal fade" id="adminModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold" id="admin-modal-title">Action</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+<!-- Reusable modal -->
+<div class="modal fade" id="adminModal" tabindex="-1" aria-labelledby="admin-modal-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" id="admin-modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h5 class="modal-title" id="admin-modal-title"></h5>
+                    <div class="modal-subtitle" id="admin-modal-subtitle"></div>
                 </div>
-                <div class="modal-body" id="admin-modal-body"></div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
+            <div class="modal-body" id="admin-modal-body"></div>
         </div>
     </div>
+</div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="assets/js/admin.js"></script>
+<!-- Trip drawer -->
+<div class="offcanvas offcanvas-end rt-drawer" tabindex="-1" id="trip-drawer" aria-labelledby="trip-drawer-title">
+    <div class="offcanvas-header">
+        <div>
+            <h5 class="offcanvas-title" id="trip-drawer-title">Trip</h5>
+            <div class="rt-small rt-muted" id="trip-drawer-sub"></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+    </div>
+    <div class="offcanvas-body" id="trip-drawer-body"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script type="module" src="assets/js/admin.js"></script>
 </body>
 </html>
