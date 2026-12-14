@@ -37,6 +37,8 @@ export function createAdminOpsModule(ctx) {
     dateInput.addEventListener('change', () => load());
     document.getElementById('btn-new-dispatch').addEventListener('click', () => openCreateDispatchModal());
     document.getElementById('btn-new-trip').addEventListener('click', () => openCreateTripModal());
+    document.getElementById('btn-sample-generate').addEventListener('click', () => generateSampleDay());
+    document.getElementById('btn-sample-remove').addEventListener('click', () => removeSampleDay());
     bindTabs(document.getElementById('ops-tabs'));
 
     const drawerEl = document.getElementById('trip-drawer');
@@ -263,6 +265,91 @@ export function createAdminOpsModule(ctx) {
         }
     }
 
+    // ---------------------------------------------------------------- Sample data
+    async function generateSampleDay() {
+        const date = dateInput.value || todayLocalDate();
+        const ok = await confirmDialog({
+            title: `Generate a sample day for ${formatLongDate(date)}?`,
+            bodyHtml: `<p class="mb-2">Creates realistic trips on every active route, leaving <strong>every hour from 5:00 AM to 5:00 PM</strong>, using free active buses and drivers.</p>
+                <ul class="rt-small mb-2 ps-3">
+                    <li>Checkpoint times are filled in up to the current time, so some trips are finished, some are on the road and later ones wait to depart.</li>
+                    <li>Events are recorded under each terminal's timekeeper and one trip gets a delay report.</li>
+                    <li>Buses that already have a real dispatch that day are left alone.</li>
+                </ul>
+                <p class="mb-0 rt-small rt-muted">Sample dispatches are labelled <strong>[Sample data]</strong> and can be removed with “Remove sample data”. They are visible on the public site like real trips.</p>`,
+            confirmLabel: 'Generate sample day',
+            tone: 'primary',
+        });
+        if (!ok) return;
+        let routes = [];
+        try {
+            routes = ((await apiRequest('/admin/routes?is_active=true&per_page=50')).data || []).filter((r) => r.is_active !== false);
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+            return;
+        }
+        let made = 0;
+        let skipped = 0;
+        const errors = [];
+        showToast('Generating sample trips…', 'info');
+        for (const r of routes) {
+            try {
+                const res = await apiRequest('/admin/sample-data', { method: 'POST', body: { operating_date: date, route_id: r.id } });
+                made += res.data?.created_trips || 0;
+                skipped += res.data?.skipped_slots || 0;
+            } catch (err) {
+                errors.push(`${r.route_code}: ${formatErrorDetails(err)}`);
+            }
+        }
+        if (errors.length) showToast(errors.join(' · '), 'danger');
+        if (made) showToast(`Created ${made} sample trip${made === 1 ? '' : 's'}${skipped ? `. ${skipped} hourly slot${skipped === 1 ? ' was' : 's were'} left empty because no bus was free` : ''}.`, skipped ? 'warning' : 'success');
+        await load({ silent: true });
+        ctx.onDataMutated();
+    }
+
+    async function removeSampleDay() {
+        const date = dateInput.value || todayLocalDate();
+        const ok = await confirmDialog({
+            title: `Remove sample data on ${formatLongDate(date)}?`,
+            bodyHtml: '<p class="mb-0">Deletes every dispatch labelled <strong>[Sample data]</strong> on this date, with all of its trips, checkpoint events and delay reports. Real dispatches are not touched.</p>',
+            confirmLabel: 'Remove sample data',
+            tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+            const res = await apiRequest(`/admin/sample-data?operating_date=${encodeURIComponent(date)}`, { method: 'DELETE' });
+            showToast(res.data?.removed_trips ? `Removed ${res.data.removed_trips} sample trip${res.data.removed_trips === 1 ? '' : 's'}.` : 'There was no sample data on this date.', res.data?.removed_trips ? 'success' : 'info');
+            await load({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    // ---------------------------------------------------------------- Availability helpers
+    const busLabel = (b) => `Bus ${b.bus_number} · ${b.plate_number} · ${b.bus_type === 'ac' ? 'Aircon' : 'Non-aircon'}`;
+
+    /**
+     * Re-renders a <select>'s options. Items that are taken are disabled and greyed out,
+     * with the reason in the label. Keeps the current choice if it is still available.
+     */
+    function fillSelect(select, items, { placeholder, labelOf, takenOf }) {
+        const current = select.value;
+        select.innerHTML = `<option value="">${escapeHtml(placeholder)}</option>` + items.map((it) => {
+            const taken = takenOf(it);
+            return `<option value="${escapeHtml(it.id)}"${taken ? ' disabled' : ''}>${escapeHtml(labelOf(it))}${taken ? ` — ${escapeHtml(taken)}` : ''}</option>`;
+        }).join('');
+        const keep = items.find((it) => it.id === current && !takenOf(it));
+        select.value = keep ? current : '';
+        select.dispatchEvent(new Event('rt:options'));
+    }
+
+    async function fetchDay(date, what) {
+        const q = encodeURIComponent(date);
+        const res = await apiRequest(`/admin/${what}?operating_date=${q}&per_page=100`);
+        return res.data || [];
+    }
+
     async function openCreateDispatchModal() {
         let buses;
         let drivers;
@@ -285,17 +372,12 @@ export function createAdminOpsModule(ctx) {
                     </div>
                     <div>
                         <label class="form-label" for="dsp-bus">Bus</label>
-                        <select id="dsp-bus" name="bus_id" class="form-select" required>
-                            <option value="">Select a bus…</option>
-                            ${(buses.data || []).map((b) => `<option value="${escapeHtml(b.id)}">Bus ${escapeHtml(b.bus_number)} · ${escapeHtml(b.plate_number)} · ${b.bus_type === 'ac' ? 'Aircon' : 'Non-aircon'}</option>`).join('')}
-                        </select>
+                        <select id="dsp-bus" name="bus_id" class="form-select" required></select>
+                        <div class="form-text">Buses already dispatched on this date are greyed out.</div>
                     </div>
                     <div>
                         <label class="form-label" for="dsp-driver">Default driver <span class="rt-optional">(optional)</span></label>
-                        <select id="dsp-driver" name="default_driver_id" class="form-select">
-                            <option value="">None</option>
-                            ${(drivers.data || []).map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.full_name)}</option>`).join('')}
-                        </select>
+                        <select id="dsp-driver" name="default_driver_id" class="form-select"></select>
                     </div>
                     <div>
                         <label class="form-label" for="dsp-remarks">Remarks <span class="rt-optional">(optional)</span></label>
@@ -307,6 +389,22 @@ export function createAdminOpsModule(ctx) {
                     <button type="submit" class="btn btn-primary">Create dispatch</button>
                 </div>
             </form>`);
+        const dspBus = body.querySelector('#dsp-bus');
+        const dspDriver = body.querySelector('#dsp-driver');
+        const dspDate = body.querySelector('#dsp-date');
+        const refreshDispatchChoices = async () => {
+            let dayDispatches = [];
+            try {
+                dayDispatches = dspDate.value ? (await fetchDay(dspDate.value, 'dispatches')).filter((d) => d.status !== 'cancelled') : [];
+            } catch { /* availability is a hint; the API still validates */ }
+            const busTaken = new Map(dayDispatches.map((d) => [d.bus?.id, 'already dispatched']));
+            const driverTaken = new Map(dayDispatches.filter((d) => d.default_driver).map((d) => [d.default_driver.id, `driving Bus ${d.bus?.bus_number}`]));
+            fillSelect(dspBus, buses.data || [], { placeholder: 'Select a bus…', labelOf: busLabel, takenOf: (b) => busTaken.get(b.id) });
+            fillSelect(dspDriver, drivers.data || [], { placeholder: 'None', labelOf: (d) => d.full_name, takenOf: (d) => driverTaken.get(d.id) });
+        };
+        dspDate.addEventListener('change', refreshDispatchChoices);
+        await refreshDispatchChoices();
+
         body.querySelector('form').addEventListener('submit', async (e) => {
             e.preventDefault();
             if (!e.target.reportValidity()) return;
@@ -364,17 +462,11 @@ export function createAdminOpsModule(ctx) {
                 <div class="rt-form-grid">
                     <div>
                         <label class="form-label" for="trip-bus">Bus</label>
-                        <select id="trip-bus" name="bus_id" class="form-select" required>
-                            <option value="">Select a bus…</option>
-                            ${(buses.data || []).map((b) => `<option value="${escapeHtml(b.id)}">Bus ${escapeHtml(b.bus_number)} · ${escapeHtml(b.plate_number)} · ${b.bus_type === 'ac' ? 'Aircon' : 'Non-aircon'}</option>`).join('')}
-                        </select>
+                        <select id="trip-bus" name="bus_id" class="form-select" required></select>
                     </div>
                     <div>
                         <label class="form-label" for="trip-driver">Driver</label>
-                        <select id="trip-driver" name="primary_driver_id" class="form-select" required>
-                            <option value="">Select a driver…</option>
-                            ${(drivers.data || []).map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.full_name)}</option>`).join('')}
-                        </select>
+                        <select id="trip-driver" name="primary_driver_id" class="form-select" required></select>
                     </div>
                     <div>
                         <label class="form-label" for="trip-date">Operating date</label>
@@ -383,6 +475,7 @@ export function createAdminOpsModule(ctx) {
                     <div>
                         <label class="form-label" for="trip-dep">Departure time</label>
                         <input type="time" id="trip-dep" name="dep_time" class="form-control" value="08:00" required>
+                        <div class="form-text" id="trip-dep-hint"></div>
                     </div>
                     <div class="is-full">
                         <div class="rt-panel rt-small" id="trip-arrival-preview"></div>
@@ -397,7 +490,7 @@ export function createAdminOpsModule(ctx) {
                         <input type="text" id="trip-code" name="trip_code" class="form-control" placeholder="Generated if empty" maxlength="50">
                     </div>
                 </div>
-                <div class="rt-callout is-info mt-3"><i class="bi bi-info-circle"></i><div>The bus’s dispatch for the day is reused or created. A bus can run several trips a day as long as they don’t overlap.</div></div>
+                <div class="rt-callout is-info mt-3"><i class="bi bi-info-circle"></i><div>The bus’s dispatch for the day is reused or created. A bus can run several trips a day as long as they don’t overlap; buses and drivers already on a trip at that time are greyed out.</div></div>
                 <div class="rt-form-actions">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-brand">Schedule trip</button>
@@ -421,6 +514,63 @@ export function createAdminOpsModule(ctx) {
         form.addEventListener('input', updatePreview);
         form.addEventListener('change', updatePreview);
         updatePreview();
+
+        // Availability: a bus or driver on another trip in the same time window is greyed out.
+        const tripBus = form.querySelector('#trip-bus');
+        const tripDriver = form.querySelector('#trip-driver');
+        const depInput = form.querySelector('#trip-dep');
+        const depHint = form.querySelector('#trip-dep-hint');
+        let dayTrips = [];
+        let dayTripsFor = null;
+        let depEdited = false;
+        depInput.addEventListener('input', () => { depEdited = true; });
+
+        const tripWindow = (startIso, minutes) => {
+            const start = new Date(startIso).getTime();
+            return [start, start + (minutes || 240) * 60000];
+        };
+        const fmt = (ms) => formatTime(new Date(ms).toISOString());
+
+        const refreshTripChoices = async () => {
+            const fd = new FormData(form);
+            const day = fd.get('operating_date');
+            const route = routeRows.find((r) => r.id === fd.get('route_id'));
+            if (day && day !== dayTripsFor) {
+                try { dayTrips = (await fetchDay(day, 'trips')).filter((t) => !['cancelled', 'completed'].includes(t.status)); } catch { dayTrips = []; }
+                dayTripsFor = day;
+                depEdited = false;
+            }
+
+            // Suggest the next departure slot: 1 hour after the last trip on this route that day.
+            const sameRoute = dayTrips.filter((t) => t.route?.id === route?.id).map((t) => new Date(t.scheduled_departure).getTime()).sort((a, b) => a - b);
+            if (sameRoute.length) {
+                const next = sameRoute[sameRoute.length - 1] + 60 * 60000;
+                const hhmm = formatTime(new Date(next).toISOString());
+                depHint.textContent = `Last ${routeArrowText(route)} trip leaves ${formatTime(new Date(sameRoute[sameRoute.length - 1]).toISOString())}. Trips leave 1 hour apart, so the next slot is ${hhmm}.`;
+                if (!depEdited) {
+                    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(next));
+                    depInput.value = parts;
+                }
+            } else {
+                depHint.textContent = route ? `No ${routeArrowText(route)} trips yet on this date.` : '';
+            }
+
+            const depIso = day && depInput.value ? localDateTimeInputToIso(`${day}T${depInput.value}`) : null;
+            const [s, e] = depIso ? tripWindow(depIso, route?.total_estimated_duration_minutes) : [0, 0];
+            const clashes = depIso ? dayTrips.filter((t) => {
+                const [ts, te] = t.expected_arrival
+                    ? [new Date(t.scheduled_departure).getTime(), new Date(t.expected_arrival).getTime()]
+                    : tripWindow(t.scheduled_departure, 240);
+                return ts < e && s < te;
+            }) : [];
+            const busTaken = new Map(clashes.map((t) => [t.bus?.id, `on ${t.trip_code} (${fmt(new Date(t.scheduled_departure).getTime())})`]));
+            const driverTaken = new Map(clashes.filter((t) => t.primary_driver).map((t) => [t.primary_driver.id, `on ${t.trip_code} (${fmt(new Date(t.scheduled_departure).getTime())})`]));
+            fillSelect(tripBus, buses.data || [], { placeholder: 'Select a bus…', labelOf: busLabel, takenOf: (b) => busTaken.get(b.id) });
+            fillSelect(tripDriver, drivers.data || [], { placeholder: 'Select a driver…', labelOf: (d) => d.full_name, takenOf: (d) => driverTaken.get(d.id) });
+            updatePreview();
+        };
+        form.querySelectorAll('[name=route_id], #trip-date, #trip-dep').forEach((el) => el.addEventListener('change', refreshTripChoices));
+        await refreshTripChoices();
 
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -517,7 +667,6 @@ export function createAdminOpsModule(ctx) {
                 <dl class="rt-dl">
                     <dt>Bus</dt><dd class="d-flex align-items-center gap-2 flex-wrap">Bus ${escapeHtml(t.bus.bus_number)} ${renderPlate(t.bus.plate_number)} ${renderBusTypeBadge(t.bus.bus_type)}</dd>
                     <dt>Driver</dt><dd>${t.primary_driver ? escapeHtml(t.primary_driver.full_name) : '<span class="rt-subtle">Not assigned</span>'}</dd>
-                    ${t.bus.seat_capacity ? `<dt>Seats</dt><dd>${escapeHtml(t.bus.seat_capacity)}</dd>` : ''}
                     ${t.dispatch_status ? `<dt>Dispatch</dt><dd class="text-capitalize">${escapeHtml(t.dispatch_status)}</dd>` : ''}
                     <dt>Last report</dt><dd>${feedRow ? escapeHtml(describeLastReport(feedRow, formatTime)) : (t.latest_terminal ? escapeHtml(t.latest_terminal.name) : 'Not yet departed')}</dd>
                     <dt>Checkpoint events</dt><dd>${(data.tracking_updates || []).length}</dd>
@@ -551,8 +700,19 @@ export function createAdminOpsModule(ctx) {
                 </div>`}`;
     }
 
+    /** Id of the trip's latest logged event (the only one that can be undone). */
+    function latestUpdateId(data) {
+        let latest = null;
+        (data.checkpoints || []).forEach((cp) => {
+            const u = cp.departure || cp.arrival;
+            if (u) latest = u.id;
+        });
+        return latest;
+    }
+
     function checkpointHtml(cp, data) {
         const done = Boolean(cp.arrival || cp.departure);
+        const undoId = data.trip.status === 'cancelled' ? null : latestUpdateId(data);
         const skipped = cp.eta_status === 'skipped';
         const cls = ['rt-tl-item', done ? 'is-done' : '', skipped ? 'is-gap' : ''].join(' ');
         const ev = (u, label) => u ? `
@@ -561,6 +721,7 @@ export function createAdminOpsModule(ctx) {
                 ${u.is_delayed_submission ? '<span class="rt-tag is-warning">late entry</span>' : ''}
                 ${u.has_been_corrected ? '<span class="rt-tag is-navy">corrected</span>' : ''}
                 <button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline" data-correct="${escapeHtml(u.id)}" data-label="${escapeHtml(`${label} at ${cp.terminal_name}`)}" data-time="${escapeHtml(u.event_time)}">Correct</button>
+                ${u.id === undoId ? `<button type="button" class="btn btn-link btn-sm p-0 ms-1 align-baseline text-danger" data-undo="${escapeHtml(u.id)}" data-label="${escapeHtml(`${label === 'Arr' ? 'Arrival' : 'Departure'} at ${cp.terminal_name}`)}">Undo</button>` : ''}
             </span>` : '';
         const recordedBy = cp.arrival?.recorded_by?.full_name || cp.departure?.recorded_by?.full_name;
         let right = '';
@@ -579,8 +740,30 @@ export function createAdminOpsModule(ctx) {
             </li>`;
     }
 
+    async function undoEvent(updateId, label, tripId) {
+        const res = await confirmDialog({
+            title: 'Undo this checkpoint event?',
+            bodyHtml: `<div class="rt-confirm-summary mb-2"><span class="rt-fw-600 rt-ink">${escapeHtml(label)}</span></div>
+                <p class="mb-0 rt-small rt-muted">Removes an event that was logged by mistake. The trip goes back to its previous checkpoint and estimates are recalculated. The undo is written to the audit log.</p>`,
+            confirmLabel: 'Undo event',
+            tone: 'danger',
+            input: { label: 'Reason', placeholder: 'e.g. Logged for the wrong bus', required: true, minLength: 3 },
+        });
+        if (!res) return;
+        try {
+            await apiRequest(`/tracking/updates/${encodeURIComponent(updateId)}/undo`, { method: 'POST', body: { reason: res.text } });
+            showToast('Event undone. Estimates were recalculated.');
+            openTripDrawer(tripId, { quiet: true });
+            if (ctx.isActive('dispatches')) load({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
     function bindDrawer(bodyEl, t) {
         bodyEl.querySelector('[data-drawer-cancel]')?.addEventListener('click', () => cancelTrip(t));
+        bodyEl.querySelectorAll('[data-undo]').forEach((b) => b.addEventListener('click', () => undoEvent(b.getAttribute('data-undo'), b.getAttribute('data-label'), t.id)));
         bodyEl.querySelectorAll('[data-correct]').forEach((b) => b.addEventListener('click', () => openCorrectModal({
             updateId: b.getAttribute('data-correct'),
             label: b.getAttribute('data-label'),

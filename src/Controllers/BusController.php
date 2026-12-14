@@ -105,6 +105,15 @@ final class BusController
      *     notes: ?string
      * }
      */
+    public function destroy(Request $request): void
+    {
+        $actor = AuthContext::requireCurrent();
+        $id = PgHelper::requireUuid($request->param('id'), 'bus ID');
+        $this->busService->delete($actor, $id, $request->getIpAddress());
+
+        Response::ok(null, 'Bus deleted.');
+    }
+
     private function validateBusPayload(array $body): array
     {
         $v = new Validator();

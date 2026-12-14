@@ -59,7 +59,7 @@ export function describeLastReport(row, fmtTime) {
         case 'cancelled': return 'Trip cancelled';
         case 'finished': return `Arrived at ${destinationName(row) || 'destination'}${r.eventTime ? ` · ${fmtTime(r.eventTime)}` : ''}`;
         case 'not_departed': return `Not yet departed ${origin || 'origin'}`;
-        case 'left_terminal': return `Departed ${r.terminalName}${r.eventTime ? ` · ${fmtTime(r.eventTime)}` : ''}`;
+        case 'left_terminal': return r.eventTime ? `Left ${r.terminalName} at ${fmtTime(r.eventTime)}` : `Left ${r.terminalName}`;
         default: return `Arrived at ${r.terminalName}${r.eventTime ? ` · ${fmtTime(r.eventTime)}` : ''}`;
     }
 }

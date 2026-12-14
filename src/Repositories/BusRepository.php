@@ -245,6 +245,25 @@ final class BusRepository
     }
 
     /**
+     * Number of daily dispatches that reference this bus (dispatch history blocks deletion).
+     */
+    public function countDispatches(string $id): int
+    {
+        $stmt = $this->db->prepare('SELECT COUNT(*) FROM public.daily_dispatches WHERE bus_id = :id');
+        $stmt->execute([':id' => $id]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
+    public function delete(string $id): bool
+    {
+        $stmt = $this->db->prepare('DELETE FROM public.buses WHERE id = :id RETURNING id');
+        $stmt->execute([':id' => $id]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */

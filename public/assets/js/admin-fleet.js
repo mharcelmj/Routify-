@@ -30,7 +30,7 @@ export function createFleetModule(ctx) {
     // Buses
     // ======================================================================
     const busTable = createTable(document.getElementById('buses-table'), {
-        colspan: 7,
+        colspan: 6,
         countNoun: 'buses',
         empty: { icon: 'bi-bus-front', title: 'No buses yet', text: 'Add the first bus to start dispatching.' },
         searchText: (b) => [b.bus_number, b.plate_number, b.notes].join(' '),
@@ -39,7 +39,6 @@ export function createFleetModule(ctx) {
             number: (b) => b.bus_number,
             plate: (b) => b.plate_number,
             type: (b) => b.bus_type,
-            seats: (b) => Number(b.seat_capacity || 0),
             status: (b) => b.status,
         },
         defaultSort: { key: 'number', dir: 'asc' },
@@ -51,7 +50,6 @@ export function createFleetModule(ctx) {
                     <td data-label="Bus"><span class="rt-cell-title">Bus ${escapeHtml(b.bus_number)}</span></td>
                     <td data-label="Plate number">${renderPlate(b.plate_number)}</td>
                     <td data-label="Type">${renderBusTypeBadge(b.bus_type)}</td>
-                    <td data-label="Seats">${b.seat_capacity ?? '<span class="rt-subtle">—</span>'}</td>
                     <td data-label="Status"><span class="rt-badge is-${st.tone}">${st.label}</span></td>
                     <td data-label="Notes" class="rt-small rt-muted">${b.notes ? `<span class="rt-truncate d-inline-block" style="max-width:220px">${escapeHtml(b.notes)}</span>` : '<span class="rt-subtle">—</span>'}</td>
                     <td class="text-end">
@@ -62,6 +60,8 @@ export function createFleetModule(ctx) {
                                 <ul class="dropdown-menu dropdown-menu-end">
                                     <li class="dropdown-header">Set status</li>
                                     ${others.map((s) => `<li><button class="dropdown-item" data-bus-status="${escapeHtml(b.id)}" data-next="${s}">${BUS_STATUS[s].label}</button></li>`).join('')}
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><button class="dropdown-item text-danger" data-delete-bus="${escapeHtml(b.id)}"><i class="bi bi-trash3"></i>Delete bus</button></li>
                                 </ul>
                             </div>
                         </div>
@@ -71,6 +71,7 @@ export function createFleetModule(ctx) {
         onRendered: (body) => {
             body.querySelectorAll('[data-edit-bus]').forEach((btn) => btn.addEventListener('click', () => openBusModal(busTable.rows.find((b) => b.id === btn.getAttribute('data-edit-bus')))));
             body.querySelectorAll('[data-bus-status]').forEach((btn) => btn.addEventListener('click', () => setBusStatus(busTable.rows.find((b) => b.id === btn.getAttribute('data-bus-status')), btn.getAttribute('data-next'))));
+            body.querySelectorAll('[data-delete-bus]').forEach((btn) => btn.addEventListener('click', () => deleteBus(busTable.rows.find((b) => b.id === btn.getAttribute('data-delete-bus')))));
         },
     });
     document.getElementById('btn-new-bus').addEventListener('click', () => openBusModal(null));
@@ -106,6 +107,26 @@ export function createFleetModule(ctx) {
         }
     }
 
+    async function deleteBus(bus) {
+        if (!bus) return;
+        const ok = await confirmDialog({
+            title: `Delete Bus ${bus.bus_number}?`,
+            bodyHtml: `<p class="mb-2">This permanently removes <strong>Bus ${escapeHtml(bus.bus_number)}</strong> (${escapeHtml(bus.plate_number)}) from the fleet.</p>
+                <p class="mb-0 rt-small rt-muted">A bus that has already been dispatched can't be deleted, because its past trips and reports depend on it. Set it to <strong>Inactive</strong> instead to retire it.</p>`,
+            confirmLabel: 'Delete bus',
+            tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+            await apiRequest(`/admin/buses/${encodeURIComponent(bus.id)}`, { method: 'DELETE' });
+            showToast(`Bus ${bus.bus_number} deleted.`);
+            await loadBuses({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
     function openBusModal(bus) {
         const isEdit = Boolean(bus);
         const body = ctx.openModal(isEdit ? `Edit Bus ${bus.bus_number}` : 'Add a bus', `
@@ -127,10 +148,6 @@ export function createFleetModule(ctx) {
                         </select>
                     </div>
                     <div>
-                        <label class="form-label" for="bus-seats">Seats <span class="rt-optional">(optional)</span></label>
-                        <input type="number" id="bus-seats" name="seat_capacity" class="form-control" min="1" max="150" value="${escapeHtml(bus?.seat_capacity ?? '')}">
-                    </div>
-                    <div>
                         <label class="form-label" for="bus-status">Status</label>
                         <select id="bus-status" name="status" class="form-select" required>
                             ${Object.entries(BUS_STATUS).map(([k, v]) => `<option value="${k}" ${(bus?.status || 'active') === k ? 'selected' : ''}>${v.label}</option>`).join('')}
@@ -150,7 +167,6 @@ export function createFleetModule(ctx) {
             e.preventDefault();
             if (!e.target.reportValidity()) return;
             const fd = new FormData(e.target);
-            const cap = String(fd.get('seat_capacity') || '').trim();
             const status = fd.get('status');
             await withBusy(e.submitter, async () => {
                 try {
@@ -160,7 +176,8 @@ export function createFleetModule(ctx) {
                             bus_number: String(fd.get('bus_number')).trim(),
                             plate_number: String(fd.get('plate_number')).trim().toUpperCase(),
                             bus_type: fd.get('bus_type'),
-                            seat_capacity: cap ? Number(cap) : null,
+                            // Seats are no longer shown; keep whatever was stored before.
+                            seat_capacity: bus?.seat_capacity ?? null,
                             status,
                             is_active: status === 'active',
                             notes: String(fd.get('notes') || '').trim() || null,
@@ -563,13 +580,21 @@ export function createFleetModule(ctx) {
                                     </div>
                                     ${seg ? `
                                         <div class="rt-route-seg${seg.estimated_duration_minutes === null ? ' is-missing' : ''}">
-                                            <label class="rt-min">
-                                                <span class="rt-sr-only">Minutes from ${escapeHtml(seg.from_terminal_name)} to ${escapeHtml(seg.to_terminal_name)}</span>
-                                                <input type="number" class="form-control form-control-sm" min="1" max="1440" inputmode="numeric"
-                                                    data-seg-id="${escapeHtml(seg.id)}" data-from="${escapeHtml(seg.from_terminal_id)}" data-to="${escapeHtml(seg.to_terminal_id)}"
-                                                    data-orig="${seg.estimated_duration_minutes ?? ''}" value="${seg.estimated_duration_minutes ?? ''}" placeholder="—">
-                                                <span aria-hidden="true">min</span>
-                                            </label>
+                                            <div class="rt-hm" data-seg-id="${escapeHtml(seg.id)}" data-from="${escapeHtml(seg.from_terminal_id)}" data-to="${escapeHtml(seg.to_terminal_id)}"
+                                                data-orig="${seg.estimated_duration_minutes ?? ''}">
+                                                <label class="rt-min">
+                                                    <span class="rt-sr-only">Hours from ${escapeHtml(seg.from_terminal_name)} to ${escapeHtml(seg.to_terminal_name)}</span>
+                                                    <input type="number" class="form-control form-control-sm" min="0" max="23" inputmode="numeric" data-part="h"
+                                                        value="${seg.estimated_duration_minutes != null ? Math.floor(seg.estimated_duration_minutes / 60) : ''}" placeholder="0">
+                                                    <span aria-hidden="true">hr</span>
+                                                </label>
+                                                <label class="rt-min">
+                                                    <span class="rt-sr-only">Minutes from ${escapeHtml(seg.from_terminal_name)} to ${escapeHtml(seg.to_terminal_name)}</span>
+                                                    <input type="number" class="form-control form-control-sm" min="0" max="59" inputmode="numeric" data-part="m"
+                                                        value="${seg.estimated_duration_minutes != null ? seg.estimated_duration_minutes % 60 : ''}" placeholder="—">
+                                                    <span aria-hidden="true">min</span>
+                                                </label>
+                                            </div>
                                             <span class="to">to ${escapeHtml(seg.to_terminal_name)}</span>
                                         </div>` : ''}
                                 </li>`;
@@ -607,7 +632,21 @@ export function createFleetModule(ctx) {
     function bindRouteCard(r) {
         const card = routesEl.querySelector(`[data-route-card="${CSS.escape(r.id)}"]`);
         if (!card) return;
-        const inputs = [...card.querySelectorAll('input[data-seg-id]')];
+        // Each segment is an hours + minutes pair; the API stores total minutes.
+        const inputs = [...card.querySelectorAll('.rt-hm[data-seg-id]')];
+        const hOf = (w) => w.querySelector('[data-part=h]');
+        const mOf = (w) => w.querySelector('[data-part=m]');
+        const segMinutes = (w) => {
+            const h = hOf(w).value.trim();
+            const m = mOf(w).value.trim();
+            if (h === '' && m === '') return null;
+            return (Number(h) || 0) * 60 + (Number(m) || 0);
+        };
+        const setSeg = (w, minutes) => {
+            hOf(w).value = minutes == null || minutes === '' ? '' : Math.floor(Number(minutes) / 60);
+            mOf(w).value = minutes == null || minutes === '' ? '' : Number(minutes) % 60;
+        };
+        const segText = (w) => { const v = segMinutes(w); return v === null ? '' : String(v); };
         const saveBtn = card.querySelector('[data-save]');
         const resetBtn = card.querySelector('[data-reset]');
         const dirtyEl = card.querySelector('[data-dirty]');
@@ -616,21 +655,21 @@ export function createFleetModule(ctx) {
         const refresh = () => {
             let changed = 0;
             inputs.forEach((inp) => {
-                const isChanged = inp.value.trim() !== inp.getAttribute('data-orig');
-                inp.classList.toggle('is-changed', isChanged);
-                inp.closest('.rt-route-seg').classList.toggle('is-missing', inp.value.trim() === '');
+                const isChanged = segText(inp) !== inp.getAttribute('data-orig');
+                inp.querySelectorAll('input').forEach((el) => el.classList.toggle('is-changed', isChanged));
+                inp.closest('.rt-route-seg').classList.toggle('is-missing', segMinutes(inp) === null);
                 if (isChanged) changed += 1;
             });
             dirtyEl.textContent = changed ? `${changed} unsaved change${changed === 1 ? '' : 's'}` : 'No unsaved changes';
             dirtyEl.classList.toggle('text-warning', changed > 0);
             saveBtn.disabled = changed === 0;
             resetBtn.disabled = changed === 0;
-            totalEl.textContent = totalLabel(inputs.map((i) => (i.value.trim() === '' ? null : Number(i.value))));
+            totalEl.textContent = totalLabel(inputs.map((i) => segMinutes(i)));
         };
         inputs.forEach((inp) => inp.addEventListener('input', refresh));
 
         resetBtn.addEventListener('click', () => {
-            inputs.forEach((inp) => { inp.value = inp.getAttribute('data-orig'); });
+            inputs.forEach((inp) => setSeg(inp, inp.getAttribute('data-orig') === '' ? null : Number(inp.getAttribute('data-orig'))));
             refresh();
         });
 
@@ -639,10 +678,10 @@ export function createFleetModule(ctx) {
             if (!rev) return;
             let filled = 0;
             inputs.forEach((inp) => {
-                if (inp.value.trim() !== '') return;
+                if (segMinutes(inp) !== null) return;
                 const match = (rev.segments || []).find((s) => s.from_terminal_id === inp.getAttribute('data-to') && s.to_terminal_id === inp.getAttribute('data-from'));
                 if (match?.estimated_duration_minutes) {
-                    inp.value = match.estimated_duration_minutes;
+                    setSeg(inp, match.estimated_duration_minutes);
                     filled += 1;
                 }
             });
@@ -651,10 +690,18 @@ export function createFleetModule(ctx) {
         });
 
         saveBtn.addEventListener('click', async () => {
-            const bad = inputs.find((inp) => inp.value.trim() !== '' && (!Number.isInteger(Number(inp.value)) || Number(inp.value) < 1 || Number(inp.value) > 1440));
+            const bad = inputs.find((inp) => {
+                const h = hOf(inp).value.trim();
+                const m = mOf(inp).value.trim();
+                if (h === '' && m === '') return false;
+                const okH = h === '' || (Number.isInteger(Number(h)) && Number(h) >= 0 && Number(h) <= 23);
+                const okM = m === '' || (Number.isInteger(Number(m)) && Number(m) >= 0 && Number(m) <= 59);
+                const total = segMinutes(inp);
+                return !okH || !okM || total < 1 || total > 1440;
+            });
             if (bad) {
-                bad.focus();
-                showToast('Segment times must be whole minutes between 1 and 1440.', 'danger');
+                mOf(bad).focus();
+                showToast('Each segment needs whole hours (0–23) and minutes (0–59), at least 1 minute in total.', 'danger');
                 return;
             }
             await withBusy(saveBtn, async () => {
@@ -664,7 +711,7 @@ export function createFleetModule(ctx) {
                         body: {
                             segments: inputs.map((inp) => ({
                                 segment_id: inp.getAttribute('data-seg-id'),
-                                estimated_duration_minutes: inp.value.trim() === '' ? null : Number(inp.value.trim()),
+                                estimated_duration_minutes: segMinutes(inp),
                             })),
                         },
                     });

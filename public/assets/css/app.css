@@ -1654,3 +1654,104 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
     .rt-tk-now { flex-direction: column; align-items: flex-start; }
     .rt-tk-now > .rt-small { text-align: left; }
 }
+.rt-tk-log .btn.is-undo { color: var(--rt-danger, #c0392b); }
+.rt-hm { display: flex; align-items: center; gap: 0.35rem; }
+.rt-route-seg .rt-hm .rt-min { width: 82px; }
+
+/* --------------------------------------------------------------------------
+   Styled dropdowns (ui-select.js) — replaces the browser's native option list
+   -------------------------------------------------------------------------- */
+select.rt-dd-native {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    clip-path: inset(50%);
+}
+.rt-dd-trigger { text-align: left; cursor: pointer; display: block; min-width: 0; }
+.rt-dd-trigger[hidden] { display: none !important; }
+.rt-dd-trigger:disabled { cursor: not-allowed; }
+.rt-dd-trigger.form-select { line-height: inherit; }
+.rt-dd-trigger.form-select-sm { line-height: 1.5; }
+.rt-dd-trigger.is-open.form-select { border-color: var(--rt-navy); box-shadow: var(--rt-ring); }
+.rt-dd-trigger.is-invalid { border-color: var(--rt-danger) !important; }
+.rt-dd-value { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-dd-value.is-placeholder { color: var(--rt-subtle); font-weight: 500; }
+.rt-dd-trigger.is-bare {
+    border: 0;
+    outline: 0;
+    background: transparent;
+    width: 100%;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--rt-ink);
+    padding: 0;
+}
+.rt-stop-field { cursor: pointer; }
+.rt-stop-field .bi-chevron-down { transition: transform 0.15s ease; }
+.rt-stop-field.is-open { border-color: var(--rt-navy); box-shadow: var(--rt-ring); }
+.rt-stop-field.is-open .bi-chevron-down { transform: rotate(180deg); color: var(--rt-ink); }
+
+.rt-dd-menu {
+    position: fixed;
+    z-index: 2000;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--rt-surface, #fff);
+    border: 1px solid var(--rt-border);
+    border-radius: var(--rt-radius);
+    box-shadow: var(--rt-shadow-md);
+    padding: 0.3rem;
+    font-size: 0.875rem;
+    animation: rt-dd-in 0.12s ease-out;
+}
+.rt-dd-menu.is-up { animation-name: rt-dd-in-up; }
+@keyframes rt-dd-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes rt-dd-in-up { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.rt-dd-option {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--rt-radius-sm);
+    color: var(--rt-text);
+    cursor: pointer;
+    user-select: none;
+}
+.rt-dd-option .rt-dd-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.rt-dd-option .rt-dd-text small { font-size: 0.72rem; font-weight: 500; color: var(--rt-subtle); }
+.rt-dd-option .bi-check2 { color: var(--rt-brand); font-size: 1rem; }
+.rt-dd-option.is-active { background: var(--rt-bg); color: var(--rt-ink); }
+.rt-dd-option.is-selected { font-weight: 700; color: var(--rt-navy); background: rgba(240, 115, 32, 0.08); }
+.rt-dd-option.is-selected.is-active { background: rgba(240, 115, 32, 0.14); }
+.rt-dd-option.is-placeholder { color: var(--rt-subtle); }
+.rt-dd-option.is-disabled { color: var(--rt-subtle); opacity: 0.6; cursor: not-allowed; background: transparent; }
+.rt-dd-option.is-disabled .rt-dd-text > :first-child,
+.rt-dd-option.is-disabled .rt-dd-text { text-decoration: none; }
+.rt-dd-group { padding: 0.55rem 0.65rem 0.25rem; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.07em; text-transform: uppercase; color: var(--rt-subtle); }
+.rt-dd-empty { padding: 0.6rem 0.65rem; color: var(--rt-subtle); }
+
+/* --------------------------------------------------------------------------
+   Fares (public)
+   -------------------------------------------------------------------------- */
+.rt-fare-strip { margin-top: 0.85rem; border: 1px solid var(--rt-border); border-radius: var(--rt-radius); padding: 0.65rem 0.85rem; background: var(--rt-bg); }
+.rt-fare-strip-head { display: flex; align-items: center; justify-content: space-between; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--rt-subtle); }
+.rt-fare-strip-head i { color: var(--rt-brand); margin-right: 0.35rem; }
+.rt-fare-strip-head .btn-link { font-size: 0.78rem; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--rt-navy); }
+.rt-fare-est { font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--rt-subtle); }
+.rt-fare-strip-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.35rem; }
+.rt-fare-strip-grid > div { display: flex; flex-direction: column; }
+.rt-fare-strip-grid .lbl { font-size: 0.75rem; color: var(--rt-muted); font-weight: 600; display: flex; align-items: center; gap: 0.3rem; }
+.rt-fare-strip-grid strong { font-size: 1.2rem; color: var(--rt-ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.rt-fare-strip-grid small { font-size: 0.72rem; color: var(--rt-success); font-weight: 600; }
+.rt-fare-chip { font-size: 0.75rem; font-weight: 700; color: var(--rt-ink); background: var(--rt-bg); border: 1px solid var(--rt-border); border-radius: 999px; padding: 0.1rem 0.5rem; font-variant-numeric: tabular-nums; }
+.rt-fare-from { min-width: 200px; }
+.rt-fare-table th, .rt-fare-table td { vertical-align: middle; font-variant-numeric: tabular-nums; }
+.rt-fare-table thead th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--rt-muted); }
+.rt-fare-table tbody th { font-weight: 600; color: var(--rt-ink); }
+.rt-fare-table tr.is-mine > * { background: rgba(240, 115, 32, 0.08); }
+.rt-success-text { color: var(--rt-success); font-weight: 600; }

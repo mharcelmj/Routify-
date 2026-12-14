@@ -27,6 +27,7 @@ import {
 import { subscribeToPublicTrackingFeed } from './realtime.js';
 import { bindLegend, createCorridorMap, legendHtml } from './corridor-map.js';
 import { bindSegmented, emptyState, setSegmented } from './ui.js';
+import { DISCOUNT_RATE, fareBetween, hasFare, peso } from './fares.js';
 import {
     arrivalEstimate,
     checkpointGaps,
@@ -75,6 +76,10 @@ const els = {
     drawerTitle: document.getElementById('trip-drawer-title'),
     drawerSub: document.getElementById('trip-drawer-sub'),
     drawerBody: document.getElementById('trip-drawer-body'),
+    fareStrip: document.getElementById('fare-strip'),
+    fareModal: document.getElementById('fare-modal'),
+    fareFrom: document.getElementById('fare-from'),
+    fareRows: document.getElementById('fare-rows'),
 };
 
 let map = null;
@@ -92,6 +97,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     bindFinder();
+    bindFareTable();
     await Promise.all([loadRoutes(), loadAnnouncements(), loadTrips()]);
     renderAll({ fitMap: true });
 
@@ -254,6 +260,7 @@ function onSelectionChanged(directionChanged) {
    Rendering
    -------------------------------------------------------------------------- */
 function renderAll({ fitMap = false, fitTrip = false } = {}) {
+    renderFareStrip();
     renderResults();
     renderMap({ fitMap, fitTrip });
     renderUpdated();
@@ -364,6 +371,7 @@ function busCard(t, board, dest, compact = false) {
     const delayed = t.trip_status === 'delayed';
     const report = describeLastReport(t, formatTime);
     const r = lastReport(t);
+    const fare = fareBetween(board.code, dest.code, t.bus_type);
 
     return `
         <button type="button" class="rt-bus-card${isCancelled ? ' is-cancelled' : ''}${state.selectedTripId === t.trip_id ? ' is-selected' : ''}" data-trip="${escapeHtml(t.trip_id)}" aria-label="Bus ${escapeHtml(t.bus_number)}, ${escapeHtml(st)}. Open trip details">
@@ -371,6 +379,7 @@ function busCard(t, board, dest, compact = false) {
                 <span class="rt-bus-no">Bus ${escapeHtml(t.bus_number)}</span>
                 ${renderPlate(plate)}
                 ${renderBusTypeBadge(t.bus_type)}
+                ${fare ? `<span class="rt-fare-chip" title="Estimated fare ${escapeHtml(board.name)} to ${escapeHtml(dest.name)}">${escapeHtml(peso(fare.regular))}</span>` : ''}
                 ${renderStatusBadge(st, 'public')}
             </div>
             ${compact ? '' : `
@@ -550,12 +559,12 @@ function renderDrawer(trip) {
         const cls = ['rt-tl-item', done && !current ? 'is-done' : '', current ? 'is-current' : '', current && trip.trip_status === 'delayed' ? 'is-delayed' : '', gap ? 'is-gap' : '', outside ? 'is-out' : ''].filter(Boolean).join(' ');
         const metaParts = [];
         if (s.actual_arrival) metaParts.push(`<span><i class="bi bi-box-arrow-in-right"></i>Arrived ${escapeHtml(formatTime(s.actual_arrival))}</span>`);
-        if (s.actual_departure) metaParts.push(`<span><i class="bi bi-box-arrow-right"></i>Departed ${escapeHtml(formatTime(s.actual_departure))}</span>`);
+        if (s.actual_departure) metaParts.push(`<span><i class="bi bi-box-arrow-right"></i>Bus left at ${escapeHtml(formatTime(s.actual_departure))}</span>`);
         if (gap) metaParts.push('<span class="text-warning"><i class="bi bi-dash-circle"></i>Passed without a check-in</span>');
         let time = '';
         let sub = '';
         let est = false;
-        if (s.actual_departure) { time = formatTime(s.actual_departure); sub = 'departed'; }
+        if (s.actual_departure) { time = formatTime(s.actual_departure); sub = 'left'; }
         else if (s.actual_arrival) { time = formatTime(s.actual_arrival); sub = 'arrived'; }
         else if (s.estimated_arrival && trip.trip_status !== 'cancelled') { time = formatTime(s.estimated_arrival); sub = i === 0 && !r.seq ? 'scheduled' : 'estimated'; est = true; }
         else if (!gap && trip.trip_status !== 'cancelled' && trip.trip_status !== 'completed') { time = '—'; sub = 'no estimate'; }
@@ -596,6 +605,7 @@ function renderDrawer(trip) {
                 <div class="sub">${escapeHtml(atDest.kind === 'actual' ? 'Arrived' : atDest.kind ? 'Estimated arrival' : 'No estimate yet')}</div>
             </div>` : ''}
             ${lastBox}
+            ${drawerFare(trip, board, dest)}
         </div>
         <div class="rt-drawer-section">
             <div class="rt-drawer-section-title">
@@ -614,6 +624,87 @@ function renderDrawer(trip) {
         document.querySelector('.rt-tracker-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         map.selectBus(trip.trip_id, { pan: true });
     });
+}
+
+/* --------------------------------------------------------------------------
+   Fares
+   -------------------------------------------------------------------------- */
+function renderFareStrip() {
+    const route = currentRoute();
+    const board = route && stopBy(route, state.boardCode);
+    const dest = route && stopBy(route, state.destCode);
+    const ac = board && dest ? fareBetween(board.code, dest.code, 'ac') : null;
+    const nonAc = board && dest ? fareBetween(board.code, dest.code, 'non_ac') : null;
+    if (!ac || !nonAc) { els.fareStrip.hidden = true; return; }
+    els.fareStrip.hidden = false;
+    els.fareStrip.innerHTML = `
+        <div class="rt-fare-strip-head">
+            <span><i class="bi bi-cash-coin"></i>Fare${ac.official ? '' : ' <span class="rt-fare-est">estimate</span>'}</span>
+            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#fare-modal">Fare table</button>
+        </div>
+        <div class="rt-fare-strip-grid">
+            <div><span class="lbl"><i class="bi bi-snow"></i>Aircon</span><strong>${escapeHtml(peso(ac.regular))}</strong><small>${escapeHtml(peso(ac.discounted))} with ID</small></div>
+            <div><span class="lbl">Non-aircon</span><strong>${escapeHtml(peso(nonAc.regular))}</strong><small>${escapeHtml(peso(nonAc.discounted))} with ID</small></div>
+        </div>
+        <div class="rt-xs rt-subtle mt-1">${Math.round(DISCOUNT_RATE * 100)}% off for students, PWDs &amp; seniors with a valid ID</div>`;
+}
+
+function drawerFare(trip, board, dest) {
+    if (!board || !dest) return '';
+    const f = fareBetween(board.code, dest.code, trip.bus_type);
+    if (!f) return '';
+    return `
+        <div class="rt-leg-box is-wide">
+            <div class="lbl">Fare · ${escapeHtml(board.name)} to ${escapeHtml(dest.name)}${f.official ? '' : ' (estimate)'}</div>
+            <div class="d-flex flex-wrap align-items-baseline gap-3 mt-1">
+                <span class="val">${escapeHtml(peso(f.regular))}</span>
+                <span class="rt-small rt-muted"><i class="bi bi-person-vcard me-1"></i>${escapeHtml(peso(f.discounted))} for students, PWDs &amp; seniors</span>
+            </div>
+            <div class="sub">${trip.bus_type === 'ac' ? 'Aircon' : 'Non-aircon'} bus fare</div>
+        </div>`;
+}
+
+function fareStops() {
+    const route = state.routes.find((r) => r.route_code === 'MATI-DAVAO') || state.routes[0];
+    return (route?.stops || []).filter((s) => hasFare(s.code));
+}
+
+function renderFareTable() {
+    const stops = fareStops();
+    if (!stops.length) {
+        els.fareFrom.innerHTML = '';
+        els.fareRows.innerHTML = `<tr><td colspan="5" class="p-0">${emptyState({ compact: true, icon: 'bi-cash-coin', title: 'Fares unavailable', text: 'Terminal list could not be loaded.' })}</td></tr>`;
+        return;
+    }
+    const preferred = els.fareFrom.value || state.boardCode;
+    const from = stops.find((s) => s.code === preferred) || stops[0];
+    els.fareFrom.innerHTML = stops.map((s) => `<option value="${escapeHtml(s.code)}"${s.code === from.code ? ' selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+    const ordered = (() => {
+        // List destinations in travel order away from the boarding terminal.
+        const i = stops.findIndex((s) => s.code === from.code);
+        return [...stops.slice(i + 1), ...stops.slice(0, i).reverse()];
+    })();
+    els.fareRows.innerHTML = ordered.map((s) => {
+        const ac = fareBetween(from.code, s.code, 'ac');
+        const non = fareBetween(from.code, s.code, 'non_ac');
+        const mine = s.code === state.destCode && from.code === state.boardCode;
+        return `
+            <tr class="${mine ? 'is-mine' : ''}">
+                <th scope="row">${escapeHtml(s.name)}${ac.official ? '<span class="rt-tag is-navy ms-2">Official</span>' : ''}<div class="rt-xs rt-subtle fw-normal">about ${escapeHtml(ac.km)} km</div></th>
+                <td class="text-end fw-semibold">${escapeHtml(peso(ac.regular))}</td>
+                <td class="text-end rt-success-text">${escapeHtml(peso(ac.discounted))}</td>
+                <td class="text-end fw-semibold">${escapeHtml(peso(non.regular))}</td>
+                <td class="text-end rt-success-text">${escapeHtml(peso(non.discounted))}</td>
+            </tr>`;
+    }).join('');
+}
+
+function bindFareTable() {
+    els.fareModal.addEventListener('show.bs.modal', () => {
+        els.fareFrom.value = state.boardCode && hasFare(state.boardCode) ? state.boardCode : els.fareFrom.value;
+        renderFareTable();
+    });
+    els.fareFrom.addEventListener('change', renderFareTable);
 }
 
 /* --------------------------------------------------------------------------

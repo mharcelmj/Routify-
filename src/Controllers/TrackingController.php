@@ -86,6 +86,20 @@ final class TrackingController
         Response::created($result, 'Checkpoint tracking update recorded successfully.');
     }
 
+    public function undoUpdate(Request $request): void
+    {
+        $actor = AuthContext::requireCurrent();
+        $updateId = PgHelper::requireUuid($request->param('updateId'), 'tracking update ID');
+        $body = $request->getBody();
+
+        $v = new Validator();
+        $reason = $v->requiredString($body, 'reason', 3, 500);
+        $v->throwIfFailed();
+
+        $result = $this->trackingService->undoUpdate($actor, $updateId, $reason, $request->getIpAddress());
+        Response::ok($result, 'Checkpoint event undone.');
+    }
+
     public function listDelayedSubmissions(Request $request): void
     {
         $pagination = PgHelper::pagination($request);

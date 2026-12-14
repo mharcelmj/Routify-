@@ -11,6 +11,7 @@ final class TrackingEvent
 {
     public const TYPE_TRACKING_RECORDED = 'tracking.recorded';
     public const TYPE_TRACKING_CORRECTED = 'tracking.corrected';
+    public const TYPE_TRACKING_UNDONE = 'tracking.undone';
     public const TYPE_DELAY_REPORTED = 'delay.reported';
     public const TYPE_DELAY_RESOLVED = 'delay.resolved';
     public const TYPE_TRIP_CANCELLED = 'trip.cancelled';

@@ -5,6 +5,7 @@
  */
 
 import { escapeHtml } from './api.js';
+import './ui-select.js';
 
 /* --------------------------------------------------------------------------
    Empty & loading states

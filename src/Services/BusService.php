@@ -47,6 +47,45 @@ final class BusService
     }
 
     /**
+     * Permanently deletes a bus that has never been dispatched.
+     * Buses with dispatch history are kept so past trips, reports and audit logs stay intact;
+     * those should be retired (status "inactive") instead.
+     */
+    public function delete(AuthContext $actor, string $id, ?string $ipAddress): void
+    {
+        $existing = $this->getById($id);
+
+        $dispatchCount = $this->buses->countDispatches($id);
+        if ($dispatchCount > 0) {
+            throw HttpException::conflict(
+                sprintf(
+                    'Bus %s has %d dispatch record(s) and cannot be deleted without losing trip history. Set its status to Inactive (retired) instead.',
+                    $existing['bus_number'],
+                    $dispatchCount
+                ),
+                ['dispatch_count' => $dispatchCount]
+            );
+        }
+
+        Database::transaction(function () use ($actor, $id, $existing, $ipAddress): void {
+            if (!$this->buses->delete($id)) {
+                throw HttpException::notFound('Bus not found.');
+            }
+
+            $this->activityLogs->record(
+                $actor->id,
+                'bus.deleted',
+                'bus',
+                $id,
+                sprintf('Deleted bus %s (%s).', $existing['bus_number'], $existing['plate_number']),
+                $existing,
+                null,
+                $ipAddress
+            );
+        });
+    }
+
+    /**
      * @param array{
      *     bus_number: string,
      *     plate_number: string,
