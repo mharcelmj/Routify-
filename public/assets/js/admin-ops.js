@@ -302,6 +302,11 @@ export function createAdminOpsModule(ctx) {
             }
         }
         if (errors.length) showToast(errors.join(' · '), 'danger');
+        if (!made && !errors.length) {
+            showToast(skipped
+                ? `No sample trips were created for ${formatLongDate(date)}: every active bus already has a real dispatch that day, or no active driver is free. Pick another date (e.g. tomorrow), or add more buses/drivers.`
+                : 'No sample trips were created. Check that at least one route is active and has its stops set up.', 'warning');
+        }
         if (made) showToast(`Created ${made} sample trip${made === 1 ? '' : 's'}${skipped ? `. ${skipped} hourly slot${skipped === 1 ? ' was' : 's were'} left empty because no bus was free` : ''}.`, skipped ? 'warning' : 'success');
         await load({ silent: true });
         ctx.onDataMutated();
