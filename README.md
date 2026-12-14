@@ -181,6 +181,7 @@ Because this backend uses **Apache + PHP 8.3 + `pdo_pgsql` + stateful PHP sessio
    - `APP_TIMEZONE=Asia/Manila`
    - `SUPABASE_URL=https://iuwrdtisexucbxmebepa.supabase.co`
    - `SUPABASE_PUBLISHABLE_KEY=<your_publishable_key>`
+   - `MAPTILER_API_KEY=<your_maptiler_key>` (optional; map tiles. Without it the map uses OpenStreetMap tiles)
    - `DB_HOST=aws-1-ap-northeast-2.pooler.supabase.com`
    - `DB_PORT=5432`
    - `DB_NAME=postgres`

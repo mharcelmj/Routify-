@@ -8,7 +8,7 @@
  * can accept explicit lat/lng per row (see `row.gps`) without changing callers.
  */
 
-import { escapeHtml, formatTime } from './api.js';
+import { apiRequest, escapeHtml, formatTime } from './api.js';
 import { lastReport, moveTone, nextCheckpoint, snapshotOf } from './tracking-model.js';
 
 /*
@@ -30,8 +30,59 @@ export const TERMINAL_COORDS = {
     DAVAO:      { lat: 7.0731, lng: 125.6128, label: 'left' },
 };
 
-const TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>';
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+const OSM_TILES = { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', options: { attribution: OSM_ATTR, maxZoom: 19 } };
+
+let configPromise = null;
+/** Map settings from GET /api/v1/public/config (MAPTILER_API_KEY on the server). */
+function loadMapConfig() {
+    if (!configPromise) {
+        configPromise = apiRequest('/public/config')
+            .then((res) => res?.data || {})
+            .catch(() => ({}));
+    }
+    return configPromise;
+}
+
+function mapTilerTiles(key, style) {
+    const safeStyle = /^[a-z0-9-]+$/i.test(style || '') ? style : 'streets-v2';
+    return {
+        url: `https://api.maptiler.com/maps/${safeStyle}/256/{z}/{x}/{y}.png?key=${encodeURIComponent(key)}`,
+        options: {
+            attribution: `<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">&copy; MapTiler</a> ${OSM_ATTR}`,
+            maxZoom: 19,
+            crossOrigin: true,
+        },
+    };
+}
+
+/**
+ * Adds the background tiles: MapTiler when a key is configured, otherwise
+ * OpenStreetMap. If MapTiler rejects the key (wrong key, domain not allowed,
+ * quota used up) before any tile loads, it switches to OpenStreetMap.
+ */
+function addBaseTiles(L, map) {
+    loadMapConfig().then((cfg) => {
+        const key = String(cfg.maptiler_api_key || '').trim();
+        if (!key) {
+            L.tileLayer(OSM_TILES.url, OSM_TILES.options).addTo(map);
+            return;
+        }
+        const mt = mapTilerTiles(key, cfg.maptiler_map_style);
+        const layer = L.tileLayer(mt.url, mt.options).addTo(map);
+        let loaded = 0;
+        let failed = 0;
+        layer.on('tileload', () => { loaded += 1; });
+        layer.on('tileerror', () => {
+            failed += 1;
+            if (loaded === 0 && failed >= 4 && map.hasLayer(layer)) {
+                map.removeLayer(layer);
+                L.tileLayer(OSM_TILES.url, OSM_TILES.options).addTo(map);
+                console.warn('MapTiler tiles failed to load; using OpenStreetMap tiles. Check MAPTILER_API_KEY and its allowed origins.');
+            }
+        });
+    });
+}
 
 const NAVY = '#1f3a5f';
 const BRAND = '#f07320';
@@ -64,7 +115,7 @@ export function createCorridorMap(el, { onSelectBus = null, onSelectStop = null 
         zoomSnap: 0.25,
     });
     L.control.zoom({ position: 'topright' }).addTo(map);
-    L.tileLayer(TILE_URL, { attribution: TILE_ATTR, subdomains: 'abcd', maxZoom: 19 }).addTo(map);
+    addBaseTiles(L, map);
     map.attributionControl.setPrefix(false);
 
     const corridorLayer = L.layerGroup().addTo(map);
