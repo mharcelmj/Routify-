@@ -1,0 +1,1002 @@
+/**
+ * Admin › Fleet & Network
+ * Buses, Drivers, Terminals (incl. timekeeper assignment), Routes & ETAs
+ * (segment minutes) and Timekeeper accounts. Timekeeper accounts are only
+ * ever created by administrators here; there is no self-registration.
+ */
+
+import {
+    apiRequest,
+    escapeHtml,
+    formatDateTime,
+    formatDuration,
+    formatErrorDetails,
+    formatRelative,
+    renderBusTypeBadge,
+    renderPlate,
+    showToast,
+} from './api.js';
+import { confirmDialog, createTable, emptyState, errorState, skeletonBlock, withBusy } from './ui.js';
+
+const BUS_STATUS = {
+    active: { label: 'Active', tone: 'success' },
+    maintenance: { label: 'Maintenance', tone: 'warning' },
+    inactive: { label: 'Inactive', tone: 'neutral' },
+};
+const activeBadge = (on) => `<span class="rt-badge is-${on ? 'success' : 'neutral'}">${on ? 'Active' : 'Inactive'}</span>`;
+
+export function createFleetModule(ctx) {
+    // ======================================================================
+    // Buses
+    // ======================================================================
+    const busTable = createTable(document.getElementById('buses-table'), {
+        colspan: 7,
+        countNoun: 'buses',
+        empty: { icon: 'bi-bus-front', title: 'No buses yet', text: 'Add the first bus to start dispatching.' },
+        searchText: (b) => [b.bus_number, b.plate_number, b.notes].join(' '),
+        filters: { type: (b, v) => b.bus_type === v, status: (b, v) => b.status === v },
+        sorters: {
+            number: (b) => b.bus_number,
+            plate: (b) => b.plate_number,
+            type: (b) => b.bus_type,
+            seats: (b) => Number(b.seat_capacity || 0),
+            status: (b) => b.status,
+        },
+        defaultSort: { key: 'number', dir: 'asc' },
+        renderRow: (b) => {
+            const st = BUS_STATUS[b.status] || BUS_STATUS.inactive;
+            const others = Object.keys(BUS_STATUS).filter((s) => s !== b.status);
+            return `
+                <tr>
+                    <td data-label="Bus"><span class="rt-cell-title">Bus ${escapeHtml(b.bus_number)}</span></td>
+                    <td data-label="Plate number">${renderPlate(b.plate_number)}</td>
+                    <td data-label="Type">${renderBusTypeBadge(b.bus_type)}</td>
+                    <td data-label="Seats">${b.seat_capacity ?? '<span class="rt-subtle">—</span>'}</td>
+                    <td data-label="Status"><span class="rt-badge is-${st.tone}">${st.label}</span></td>
+                    <td data-label="Notes" class="rt-small rt-muted">${b.notes ? `<span class="rt-truncate d-inline-block" style="max-width:220px">${escapeHtml(b.notes)}</span>` : '<span class="rt-subtle">—</span>'}</td>
+                    <td class="text-end">
+                        <div class="rt-actions">
+                            <button class="btn btn-secondary btn-sm" data-edit-bus="${escapeHtml(b.id)}"><i class="bi bi-pencil"></i>Edit</button>
+                            <div class="dropdown">
+                                <button class="btn btn-icon btn-sm btn-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Change status of bus ${escapeHtml(b.bus_number)}"><i class="bi bi-three-dots"></i></button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    <li class="dropdown-header">Set status</li>
+                                    ${others.map((s) => `<li><button class="dropdown-item" data-bus-status="${escapeHtml(b.id)}" data-next="${s}">${BUS_STATUS[s].label}</button></li>`).join('')}
+                                </ul>
+                            </div>
+                        </div>
+                    </td>
+                </tr>`;
+        },
+        onRendered: (body) => {
+            body.querySelectorAll('[data-edit-bus]').forEach((btn) => btn.addEventListener('click', () => openBusModal(busTable.rows.find((b) => b.id === btn.getAttribute('data-edit-bus')))));
+            body.querySelectorAll('[data-bus-status]').forEach((btn) => btn.addEventListener('click', () => setBusStatus(busTable.rows.find((b) => b.id === btn.getAttribute('data-bus-status')), btn.getAttribute('data-next'))));
+        },
+    });
+    document.getElementById('btn-new-bus').addEventListener('click', () => openBusModal(null));
+
+    async function loadBuses({ silent = false } = {}) {
+        if (!silent) busTable.setLoading();
+        try {
+            busTable.setRows((await apiRequest('/admin/buses?per_page=100')).data || []);
+        } catch (err) {
+            busTable.setError(formatErrorDetails(err));
+            throw err;
+        }
+    }
+
+    async function setBusStatus(bus, status) {
+        if (!bus) return;
+        const ok = await confirmDialog({
+            title: `Set Bus ${bus.bus_number} to ${BUS_STATUS[status].label.toLowerCase()}?`,
+            bodyHtml: status === 'active'
+                ? '<p class="mb-0">The bus can be dispatched and scheduled again.</p>'
+                : '<p class="mb-0">The bus can no longer be dispatched. Trips already scheduled are not changed.</p>',
+            confirmLabel: `Set ${BUS_STATUS[status].label.toLowerCase()}`,
+            tone: status === 'active' ? 'primary' : 'warning',
+        });
+        if (!ok) return;
+        try {
+            await apiRequest(`/admin/buses/${encodeURIComponent(bus.id)}/status`, { method: 'PATCH', body: { status, is_active: status === 'active' } });
+            showToast(`Bus ${bus.bus_number} is now ${BUS_STATUS[status].label.toLowerCase()}.`);
+            await loadBuses({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    function openBusModal(bus) {
+        const isEdit = Boolean(bus);
+        const body = ctx.openModal(isEdit ? `Edit Bus ${bus.bus_number}` : 'Add a bus', `
+            <form novalidate>
+                <div class="rt-form-grid">
+                    <div>
+                        <label class="form-label" for="bus-number">Bus number</label>
+                        <input type="text" id="bus-number" name="bus_number" class="form-control" value="${escapeHtml(bus?.bus_number || '')}" required maxlength="50">
+                    </div>
+                    <div>
+                        <label class="form-label" for="bus-plate">Plate number</label>
+                        <input type="text" id="bus-plate" name="plate_number" class="form-control text-uppercase" value="${escapeHtml(bus?.plate_number || '')}" required maxlength="20" placeholder="e.g. LAB 1234">
+                    </div>
+                    <div>
+                        <label class="form-label" for="bus-type">Type</label>
+                        <select id="bus-type" name="bus_type" class="form-select" required>
+                            <option value="ac" ${bus?.bus_type === 'ac' ? 'selected' : ''}>Aircon</option>
+                            <option value="non_ac" ${bus?.bus_type === 'non_ac' ? 'selected' : ''}>Non-aircon</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="form-label" for="bus-seats">Seats <span class="rt-optional">(optional)</span></label>
+                        <input type="number" id="bus-seats" name="seat_capacity" class="form-control" min="1" max="150" value="${escapeHtml(bus?.seat_capacity ?? '')}">
+                    </div>
+                    <div>
+                        <label class="form-label" for="bus-status">Status</label>
+                        <select id="bus-status" name="status" class="form-select" required>
+                            ${Object.entries(BUS_STATUS).map(([k, v]) => `<option value="${k}" ${(bus?.status || 'active') === k ? 'selected' : ''}>${v.label}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="is-full">
+                        <label class="form-label" for="bus-notes">Notes <span class="rt-optional">(optional)</span></label>
+                        <textarea id="bus-notes" name="notes" class="form-control" rows="2" maxlength="1000">${escapeHtml(bus?.notes || '')}</textarea>
+                    </div>
+                </div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add bus'}</button>
+                </div>
+            </form>`);
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            const cap = String(fd.get('seat_capacity') || '').trim();
+            const status = fd.get('status');
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(isEdit ? `/admin/buses/${encodeURIComponent(bus.id)}` : '/admin/buses', {
+                        method: isEdit ? 'PUT' : 'POST',
+                        body: {
+                            bus_number: String(fd.get('bus_number')).trim(),
+                            plate_number: String(fd.get('plate_number')).trim().toUpperCase(),
+                            bus_type: fd.get('bus_type'),
+                            seat_capacity: cap ? Number(cap) : null,
+                            status,
+                            is_active: status === 'active',
+                            notes: String(fd.get('notes') || '').trim() || null,
+                        },
+                    });
+                    ctx.closeModal();
+                    showToast(isEdit ? 'Bus updated.' : 'Bus added.');
+                    await loadBuses({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    // ======================================================================
+    // Drivers
+    // ======================================================================
+    const driverTable = createTable(document.getElementById('drivers-table'), {
+        colspan: 5,
+        countNoun: 'drivers',
+        empty: { icon: 'bi-person-vcard', title: 'No drivers yet', text: 'Add drivers so they can be assigned to trips.' },
+        searchText: (d) => [d.full_name, d.license_number, d.contact_number].join(' '),
+        filters: { status: (d, v) => (v === 'active' ? d.is_active : !d.is_active) },
+        sorters: { name: (d) => d.full_name, license: (d) => d.license_number, status: (d) => (d.is_active ? 0 : 1) },
+        defaultSort: { key: 'name', dir: 'asc' },
+        renderRow: (d) => `
+            <tr>
+                <td data-label="Driver"><div class="d-flex align-items-center gap-2"><span class="rt-avatar is-sm">${escapeHtml(initialsOf(d.full_name))}</span><span class="rt-cell-title">${escapeHtml(d.full_name)}</span></div></td>
+                <td data-label="License number"><span class="rt-code">${escapeHtml(d.license_number)}</span></td>
+                <td data-label="Contact" class="rt-small">${d.contact_number ? escapeHtml(d.contact_number) : '<span class="rt-subtle">—</span>'}</td>
+                <td data-label="Status">${activeBadge(d.is_active)}</td>
+                <td class="text-end">
+                    <div class="rt-actions">
+                        <button class="btn btn-secondary btn-sm" data-edit-driver="${escapeHtml(d.id)}"><i class="bi bi-pencil"></i>Edit</button>
+                        <button class="btn btn-sm ${d.is_active ? 'btn-ghost-danger' : 'btn-ghost'}" data-toggle-driver="${escapeHtml(d.id)}">${d.is_active ? 'Deactivate' : 'Activate'}</button>
+                    </div>
+                </td>
+            </tr>`,
+        onRendered: (body) => {
+            body.querySelectorAll('[data-edit-driver]').forEach((btn) => btn.addEventListener('click', () => openDriverModal(driverTable.rows.find((d) => d.id === btn.getAttribute('data-edit-driver')))));
+            body.querySelectorAll('[data-toggle-driver]').forEach((btn) => btn.addEventListener('click', () => toggleDriver(driverTable.rows.find((d) => d.id === btn.getAttribute('data-toggle-driver')), btn)));
+        },
+    });
+    document.getElementById('btn-new-driver').addEventListener('click', () => openDriverModal(null));
+
+    async function loadDrivers({ silent = false } = {}) {
+        if (!silent) driverTable.setLoading();
+        try {
+            driverTable.setRows((await apiRequest('/admin/drivers?per_page=100')).data || []);
+        } catch (err) {
+            driverTable.setError(formatErrorDetails(err));
+            throw err;
+        }
+    }
+
+    async function toggleDriver(d, btn) {
+        if (!d) return;
+        const next = !d.is_active;
+        const ok = await confirmDialog({
+            title: `${next ? 'Activate' : 'Deactivate'} ${d.full_name}?`,
+            bodyHtml: next ? '<p class="mb-0">The driver can be assigned to trips again.</p>' : '<p class="mb-0">The driver can no longer be assigned to new trips. Existing trips are not changed.</p>',
+            confirmLabel: next ? 'Activate' : 'Deactivate',
+            tone: next ? 'primary' : 'danger',
+        });
+        if (!ok) return;
+        await withBusy(btn, async () => {
+            try {
+                await apiRequest(`/admin/drivers/${encodeURIComponent(d.id)}/status`, { method: 'PATCH', body: { is_active: next } });
+                showToast(`${d.full_name} ${next ? 'activated' : 'deactivated'}.`);
+                await loadDrivers({ silent: true });
+            } catch (err) {
+                showToast(formatErrorDetails(err), 'danger');
+            }
+        });
+    }
+
+    function openDriverModal(driver) {
+        const isEdit = Boolean(driver);
+        const body = ctx.openModal(isEdit ? 'Edit driver' : 'Add a driver', `
+            <form novalidate>
+                <div class="rt-form-grid">
+                    <div class="is-full">
+                        <label class="form-label" for="drv-name">Full name</label>
+                        <input type="text" id="drv-name" name="full_name" class="form-control" value="${escapeHtml(driver?.full_name || '')}" required maxlength="150">
+                    </div>
+                    <div>
+                        <label class="form-label" for="drv-license">License number</label>
+                        <input type="text" id="drv-license" name="license_number" class="form-control" value="${escapeHtml(driver?.license_number || '')}" required maxlength="50">
+                    </div>
+                    <div>
+                        <label class="form-label" for="drv-contact">Contact number <span class="rt-optional">(optional)</span></label>
+                        <input type="tel" id="drv-contact" name="contact_number" class="form-control" value="${escapeHtml(driver?.contact_number || '')}" maxlength="30">
+                    </div>
+                </div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add driver'}</button>
+                </div>
+            </form>`);
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(isEdit ? `/admin/drivers/${encodeURIComponent(driver.id)}` : '/admin/drivers', {
+                        method: isEdit ? 'PUT' : 'POST',
+                        body: {
+                            full_name: String(fd.get('full_name')).trim(),
+                            license_number: String(fd.get('license_number')).trim(),
+                            contact_number: String(fd.get('contact_number') || '').trim() || null,
+                            is_active: isEdit ? driver.is_active : true,
+                        },
+                    });
+                    ctx.closeModal();
+                    showToast(isEdit ? 'Driver updated.' : 'Driver added.');
+                    await loadDrivers({ silent: true });
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    // ======================================================================
+    // Terminals
+    // ======================================================================
+    const termTable = createTable(document.getElementById('terminals-table'), {
+        colspan: 5,
+        countNoun: 'terminals',
+        empty: { icon: 'bi-geo-alt', title: 'No terminals yet' },
+        searchText: (t) => [t.code, t.name, t.location, t.assigned_timekeeper?.full_name, t.assigned_timekeeper?.username].join(' '),
+        filters: {
+            coverage: (t, v) => {
+                if (v === 'inactive') return !t.is_active;
+                if (v === 'assigned') return Boolean(t.assigned_timekeeper);
+                return t.is_active && !t.assigned_timekeeper;
+            },
+        },
+        sorters: { code: (t) => t.code, name: (t) => t.name, tk: (t) => t.assigned_timekeeper?.full_name || '', status: (t) => (t.is_active ? 0 : 1) },
+        renderRow: (t) => `
+            <tr>
+                <td data-label="Code"><span class="rt-code">${escapeHtml(t.code)}</span></td>
+                <td data-label="Terminal"><div class="rt-cell-title">${escapeHtml(t.name)}</div><div class="rt-cell-sub">${escapeHtml(t.location || '—')}</div></td>
+                <td data-label="Timekeeper">${t.assigned_timekeeper
+                    ? `<div class="d-flex align-items-center gap-2"><span class="rt-avatar is-sm">${escapeHtml(initialsOf(t.assigned_timekeeper.full_name))}</span><div><div class="rt-small rt-ink rt-fw-600">${escapeHtml(t.assigned_timekeeper.full_name)}</div><div class="rt-cell-sub">@${escapeHtml(t.assigned_timekeeper.username)}</div></div></div>`
+                    : `<span class="rt-badge is-${t.is_active ? 'warning' : 'neutral'}">${t.is_active ? 'No timekeeper' : 'Unassigned'}</span>`}</td>
+                <td data-label="Status">${activeBadge(t.is_active)}</td>
+                <td class="text-end">
+                    <div class="rt-actions">
+                        ${t.is_active ? `<button class="btn btn-sm ${t.assigned_timekeeper ? 'btn-secondary' : 'btn-primary'}" data-assign-term="${escapeHtml(t.id)}"><i class="bi bi-person-${t.assigned_timekeeper ? 'gear' : 'plus'}"></i>${t.assigned_timekeeper ? 'Change' : 'Assign'} timekeeper</button>` : ''}
+                        <div class="dropdown">
+                            <button class="btn btn-icon btn-sm btn-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions for ${escapeHtml(t.name)}"><i class="bi bi-three-dots"></i></button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><button class="dropdown-item" data-edit-term="${escapeHtml(t.id)}"><i class="bi bi-pencil"></i>Edit details</button></li>
+                                ${t.assigned_timekeeper ? `<li><button class="dropdown-item" data-unassign-term="${escapeHtml(t.id)}"><i class="bi bi-person-dash"></i>Remove timekeeper</button></li>` : ''}
+                                <li><hr class="dropdown-divider"></li>
+                                <li><button class="dropdown-item ${t.is_active ? 'text-danger' : ''}" data-toggle-term="${escapeHtml(t.id)}"><i class="bi bi-${t.is_active ? 'slash-circle' : 'check-circle'}"></i>${t.is_active ? 'Deactivate' : 'Activate'}</button></li>
+                            </ul>
+                        </div>
+                    </div>
+                </td>
+            </tr>`,
+        onRendered: (body) => {
+            const find = (id) => termTable.rows.find((t) => t.id === id);
+            body.querySelectorAll('[data-edit-term]').forEach((b) => b.addEventListener('click', () => openTerminalModal(find(b.getAttribute('data-edit-term')))));
+            body.querySelectorAll('[data-assign-term]').forEach((b) => b.addEventListener('click', () => openTerminalAssignModal(find(b.getAttribute('data-assign-term')))));
+            body.querySelectorAll('[data-unassign-term]').forEach((b) => b.addEventListener('click', () => unassignTerminal(find(b.getAttribute('data-unassign-term')))));
+            body.querySelectorAll('[data-toggle-term]').forEach((b) => b.addEventListener('click', () => toggleTerminal(find(b.getAttribute('data-toggle-term')))));
+        },
+    });
+    document.getElementById('btn-new-terminal').addEventListener('click', () => openTerminalModal(null));
+
+    async function loadTerminals({ silent = false } = {}) {
+        if (!silent) termTable.setLoading();
+        try {
+            termTable.setRows((await apiRequest('/admin/terminals?per_page=100')).data || []);
+        } catch (err) {
+            termTable.setError(formatErrorDetails(err));
+            throw err;
+        }
+    }
+
+    function openTerminalModal(term) {
+        const isEdit = Boolean(term);
+        const body = ctx.openModal(isEdit ? `Edit ${term.name}` : 'Add a terminal', `
+            <form novalidate>
+                <div class="rt-form-grid">
+                    <div>
+                        <label class="form-label" for="term-code">Code</label>
+                        <input type="text" id="term-code" name="code" class="form-control text-uppercase" value="${escapeHtml(term?.code || '')}" required maxlength="30" placeholder="e.g. MATI">
+                    </div>
+                    <div>
+                        <label class="form-label" for="term-name">Name</label>
+                        <input type="text" id="term-name" name="name" class="form-control" value="${escapeHtml(term?.name || '')}" required maxlength="150">
+                    </div>
+                    <div class="is-full">
+                        <label class="form-label" for="term-loc">Location <span class="rt-optional">(optional)</span></label>
+                        <input type="text" id="term-loc" name="location" class="form-control" value="${escapeHtml(term?.location || '')}" maxlength="255" placeholder="e.g. Mati City, Davao Oriental">
+                    </div>
+                    <div class="is-full">
+                        <label class="form-label" for="term-desc">Description <span class="rt-optional">(optional)</span></label>
+                        <textarea id="term-desc" name="description" class="form-control" rows="2" maxlength="1000">${escapeHtml(term?.description || '')}</textarea>
+                    </div>
+                </div>
+                ${isEdit ? '' : '<div class="rt-callout is-info mt-3"><i class="bi bi-info-circle"></i><div>A new terminal is not on a route until it is added to the route’s stops.</div></div>'}
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add terminal'}</button>
+                </div>
+            </form>`);
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(isEdit ? `/admin/terminals/${encodeURIComponent(term.id)}` : '/admin/terminals', {
+                        method: isEdit ? 'PUT' : 'POST',
+                        body: {
+                            code: String(fd.get('code')).trim().toUpperCase(),
+                            name: String(fd.get('name')).trim(),
+                            location: String(fd.get('location') || '').trim() || null,
+                            description: String(fd.get('description') || '').trim() || null,
+                            is_active: isEdit ? term.is_active : true,
+                        },
+                    });
+                    ctx.closeModal();
+                    showToast(isEdit ? 'Terminal updated.' : 'Terminal added.');
+                    await loadTerminals({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    async function toggleTerminal(t) {
+        if (!t) return;
+        const next = !t.is_active;
+        const ok = await confirmDialog({
+            title: `${next ? 'Activate' : 'Deactivate'} ${t.name}?`,
+            bodyHtml: next
+                ? '<p class="mb-0">The terminal can receive a timekeeper and checkpoint reports again.</p>'
+                : '<p class="mb-0">The terminal is taken out of service. Timekeepers cannot be assigned to an inactive terminal.</p>',
+            confirmLabel: next ? 'Activate' : 'Deactivate',
+            tone: next ? 'primary' : 'danger',
+        });
+        if (!ok) return;
+        try {
+            await apiRequest(`/admin/terminals/${encodeURIComponent(t.id)}/status`, { method: 'PATCH', body: { is_active: next } });
+            showToast(`${t.name} ${next ? 'activated' : 'deactivated'}.`);
+            await loadTerminals({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    async function unassignTerminal(t) {
+        if (!t?.assigned_timekeeper) return;
+        const ok = await confirmDialog({
+            title: `Remove ${t.assigned_timekeeper.full_name} from ${t.name}?`,
+            bodyHtml: `<p class="mb-0">${escapeHtml(t.name)} will have no timekeeper, so buses passing it are not logged. The account stays active and can be assigned elsewhere.</p>`,
+            confirmLabel: 'Remove timekeeper',
+            tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+            await apiRequest(`/admin/timekeepers/${encodeURIComponent(t.assigned_timekeeper.id)}/assignment`, { method: 'DELETE' });
+            showToast(`${t.name} no longer has a timekeeper.`);
+            await loadTerminals({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    /** Assign or change the single timekeeper of a terminal. */
+    async function openTerminalAssignModal(t) {
+        if (!t) return;
+        let tks;
+        try {
+            tks = (await apiRequest('/admin/timekeepers?per_page=100')).data || [];
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+            return;
+        }
+        const current = t.assigned_timekeeper;
+        const options = tks.filter((k) => k.is_active && k.id !== current?.id);
+        const body = ctx.openModal(`${current ? 'Change' : 'Assign'} timekeeper`, `
+            <form novalidate>
+                <div class="rt-confirm-summary mb-3">
+                    <div class="rt-small rt-muted">Terminal</div>
+                    <div><strong>${escapeHtml(t.name)}</strong> <span class="rt-code rt-small">${escapeHtml(t.code)}</span></div>
+                    ${current ? `<div class="rt-small mt-1">Currently: ${escapeHtml(current.full_name)} (@${escapeHtml(current.username)})</div>` : ''}
+                </div>
+                ${options.length ? `
+                    <label class="form-label" for="assign-tk">Timekeeper</label>
+                    <select id="assign-tk" name="user_id" class="form-select" required>
+                        <option value="">Select a timekeeper…</option>
+                        ${options.map((k) => `<option value="${escapeHtml(k.id)}">${escapeHtml(k.full_name)} (@${escapeHtml(k.username)})${k.assigned_terminal ? ` · now at ${escapeHtml(k.assigned_terminal.name)}` : ' · unassigned'}</option>`).join('')}
+                    </select>
+                    <div class="form-text">Each terminal has one timekeeper and each timekeeper one terminal. Choosing someone already at another terminal moves them here.</div>`
+                    : emptyState({ icon: 'bi-person-badge', title: 'No other active timekeepers', text: 'Create a timekeeper account first.', compact: true, action: '<a href="#timekeepers" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Go to Timekeepers</a>' })}
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    ${options.length ? `<button type="submit" class="btn btn-primary">${current ? 'Change timekeeper' : 'Assign timekeeper'}</button>` : ''}
+                </div>
+            </form>`);
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const userId = new FormData(e.target).get('user_id');
+            const chosen = tks.find((k) => k.id === userId);
+            await withBusy(e.submitter, async () => {
+                try {
+                    // One timekeeper per terminal: free the terminal first, then assign.
+                    if (current) await apiRequest(`/admin/timekeepers/${encodeURIComponent(current.id)}/assignment`, { method: 'DELETE' });
+                    try {
+                        await apiRequest(`/admin/timekeepers/${encodeURIComponent(userId)}/assignment`, { method: 'PUT', body: { terminal_id: t.id } });
+                    } catch (err) {
+                        if (current) {
+                            await apiRequest(`/admin/timekeepers/${encodeURIComponent(current.id)}/assignment`, { method: 'PUT', body: { terminal_id: t.id } }).catch(() => null);
+                        }
+                        throw err;
+                    }
+                    ctx.closeModal();
+                    showToast(`${chosen?.full_name || 'Timekeeper'} assigned to ${t.name}.`);
+                    await loadTerminals({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    // ======================================================================
+    // Routes & ETAs
+    // ======================================================================
+    const routesEl = document.getElementById('routes-container');
+    document.getElementById('btn-routes-refresh').addEventListener('click', () => loadRoutes());
+    let routeDetails = [];
+
+    async function loadRoutes({ silent = false } = {}) {
+        if (!silent) routesEl.innerHTML = `<div class="rt-card"><div class="rt-card-body">${skeletonBlock(8)}</div></div>`.repeat(2);
+        try {
+            const list = (await apiRequest('/admin/routes?per_page=50')).data || [];
+            routeDetails = (await Promise.all(list.map((r) => apiRequest(`/admin/routes/${encodeURIComponent(r.id)}`)))).map((x) => x.data);
+        } catch (err) {
+            routesEl.innerHTML = errorState(formatErrorDetails(err));
+            throw err;
+        }
+        if (!routeDetails.length) {
+            routesEl.innerHTML = emptyState({ icon: 'bi-signpost-split', title: 'No routes configured' });
+            return;
+        }
+        routesEl.innerHTML = routeDetails.map(routeCardHtml).join('');
+        routeDetails.forEach((r) => bindRouteCard(r));
+    }
+
+    function reverseOf(r) {
+        return routeDetails.find((x) => x.id !== r.id
+            && x.origin_terminal?.id === r.destination_terminal?.id
+            && x.destination_terminal?.id === r.origin_terminal?.id);
+    }
+
+    function routeCardHtml(r) {
+        const segs = r.segments || [];
+        const stops = r.stops || [];
+        const missing = segs.filter((s) => s.estimated_duration_minutes === null).length;
+        const rev = reverseOf(r);
+        const revConfigured = rev ? (rev.segments || []).filter((s) => s.estimated_duration_minutes !== null).length : 0;
+        const segAfter = (stop) => segs.find((s) => s.from_terminal_id === stop.terminal_id);
+        return `
+            <div class="rt-card" data-route-card="${escapeHtml(r.id)}">
+                <div class="rt-card-header">
+                    <div>
+                        <h2 class="rt-card-title"><i class="bi bi-signpost-split"></i>${escapeHtml(r.name)}</h2>
+                        <p class="rt-card-sub"><span class="rt-code">${escapeHtml(r.route_code)}</span> · ${stops.length} stops · <span data-total>${totalLabel(segs.map((s) => s.estimated_duration_minutes))}</span></p>
+                    </div>
+                    ${r.is_active ? '' : '<span class="rt-badge is-neutral">Inactive</span>'}
+                </div>
+                <div class="rt-card-body">
+                    <div data-missing>${missingCallout(missing, rev, revConfigured)}</div>
+                    <ol class="rt-route-steps">
+                        ${stops.map((stop, i) => {
+                            const seg = segAfter(stop);
+                            const end = i === 0 || i === stops.length - 1;
+                            return `
+                                <li>
+                                    <div class="rt-route-stop">
+                                        <span class="rt-route-num${end ? ' is-end' : ''}">${stop.sequence_order}</span>
+                                        <span class="nm">${escapeHtml(stop.terminal_name)}</span>
+                                        ${stop.terminal_is_active === false ? '<span class="rt-tag is-danger">inactive</span>' : ''}
+                                    </div>
+                                    ${seg ? `
+                                        <div class="rt-route-seg${seg.estimated_duration_minutes === null ? ' is-missing' : ''}">
+                                            <label class="rt-min">
+                                                <span class="rt-sr-only">Minutes from ${escapeHtml(seg.from_terminal_name)} to ${escapeHtml(seg.to_terminal_name)}</span>
+                                                <input type="number" class="form-control form-control-sm" min="1" max="1440" inputmode="numeric"
+                                                    data-seg-id="${escapeHtml(seg.id)}" data-from="${escapeHtml(seg.from_terminal_id)}" data-to="${escapeHtml(seg.to_terminal_id)}"
+                                                    data-orig="${seg.estimated_duration_minutes ?? ''}" value="${seg.estimated_duration_minutes ?? ''}" placeholder="—">
+                                                <span aria-hidden="true">min</span>
+                                            </label>
+                                            <span class="to">to ${escapeHtml(seg.to_terminal_name)}</span>
+                                        </div>` : ''}
+                                </li>`;
+                        }).join('')}
+                    </ol>
+                </div>
+                <div class="rt-card-footer d-flex flex-wrap align-items-center gap-2">
+                    <span class="rt-small rt-muted me-auto" data-dirty>No unsaved changes</span>
+                    <button class="btn btn-secondary btn-sm" data-reset disabled>Reset</button>
+                    <button class="btn btn-primary btn-sm" data-save disabled><i class="bi bi-check2"></i>Save times</button>
+                </div>
+            </div>`;
+    }
+
+    function totalLabel(values) {
+        if (values.some((v) => v === null || v === '' || Number.isNaN(v))) {
+            const set = values.filter((v) => v !== null && v !== '' && !Number.isNaN(v));
+            return `${set.length} of ${values.length} segment times set`;
+        }
+        return `Total ${formatDuration(values.reduce((a, b) => a + Number(b), 0))}`;
+    }
+
+    function missingCallout(missing, rev, revConfigured) {
+        if (!missing) return '';
+        return `
+            <div class="rt-callout is-warning mb-3">
+                <i class="bi bi-exclamation-triangle"></i>
+                <div>
+                    <strong>${missing} segment time${missing === 1 ? '' : 's'} missing.</strong> Arrival estimates stop at the first missing segment, so passengers won’t see an arrival time past it.
+                    ${rev && revConfigured ? `<div class="mt-2"><button type="button" class="btn btn-secondary btn-sm" data-copy-reverse><i class="bi bi-arrow-left-right"></i>Fill from ${escapeHtml(rev.name)}</button></div>` : ''}
+                </div>
+            </div>`;
+    }
+
+    function bindRouteCard(r) {
+        const card = routesEl.querySelector(`[data-route-card="${CSS.escape(r.id)}"]`);
+        if (!card) return;
+        const inputs = [...card.querySelectorAll('input[data-seg-id]')];
+        const saveBtn = card.querySelector('[data-save]');
+        const resetBtn = card.querySelector('[data-reset]');
+        const dirtyEl = card.querySelector('[data-dirty]');
+        const totalEl = card.querySelector('[data-total]');
+
+        const refresh = () => {
+            let changed = 0;
+            inputs.forEach((inp) => {
+                const isChanged = inp.value.trim() !== inp.getAttribute('data-orig');
+                inp.classList.toggle('is-changed', isChanged);
+                inp.closest('.rt-route-seg').classList.toggle('is-missing', inp.value.trim() === '');
+                if (isChanged) changed += 1;
+            });
+            dirtyEl.textContent = changed ? `${changed} unsaved change${changed === 1 ? '' : 's'}` : 'No unsaved changes';
+            dirtyEl.classList.toggle('text-warning', changed > 0);
+            saveBtn.disabled = changed === 0;
+            resetBtn.disabled = changed === 0;
+            totalEl.textContent = totalLabel(inputs.map((i) => (i.value.trim() === '' ? null : Number(i.value))));
+        };
+        inputs.forEach((inp) => inp.addEventListener('input', refresh));
+
+        resetBtn.addEventListener('click', () => {
+            inputs.forEach((inp) => { inp.value = inp.getAttribute('data-orig'); });
+            refresh();
+        });
+
+        card.querySelector('[data-copy-reverse]')?.addEventListener('click', () => {
+            const rev = reverseOf(r);
+            if (!rev) return;
+            let filled = 0;
+            inputs.forEach((inp) => {
+                if (inp.value.trim() !== '') return;
+                const match = (rev.segments || []).find((s) => s.from_terminal_id === inp.getAttribute('data-to') && s.to_terminal_id === inp.getAttribute('data-from'));
+                if (match?.estimated_duration_minutes) {
+                    inp.value = match.estimated_duration_minutes;
+                    filled += 1;
+                }
+            });
+            refresh();
+            showToast(filled ? `Filled ${filled} empty segment${filled === 1 ? '' : 's'} from ${rev.name}. Review, then save.` : 'No matching times to copy.', filled ? 'info' : 'warning');
+        });
+
+        saveBtn.addEventListener('click', async () => {
+            const bad = inputs.find((inp) => inp.value.trim() !== '' && (!Number.isInteger(Number(inp.value)) || Number(inp.value) < 1 || Number(inp.value) > 1440));
+            if (bad) {
+                bad.focus();
+                showToast('Segment times must be whole minutes between 1 and 1440.', 'danger');
+                return;
+            }
+            await withBusy(saveBtn, async () => {
+                try {
+                    await apiRequest(`/admin/routes/${encodeURIComponent(r.id)}/segments`, {
+                        method: 'PUT',
+                        body: {
+                            segments: inputs.map((inp) => ({
+                                segment_id: inp.getAttribute('data-seg-id'),
+                                estimated_duration_minutes: inp.value.trim() === '' ? null : Number(inp.value.trim()),
+                            })),
+                        },
+                    });
+                    showToast(`${r.name} segment times saved. New estimates apply from the next checkpoint report.`);
+                    await loadRoutes({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    // ======================================================================
+    // Timekeepers
+    // ======================================================================
+    const tkTable = createTable(document.getElementById('timekeepers-table'), {
+        colspan: 5,
+        countNoun: 'accounts',
+        empty: { icon: 'bi-person-badge', title: 'No timekeeper accounts', text: 'Create an account for each terminal’s timekeeper.' },
+        searchText: (k) => [k.full_name, k.username, k.email, k.assigned_terminal?.name, k.assigned_terminal?.code].join(' '),
+        filters: {
+            status: (k, v) => {
+                if (v === 'active') return k.is_active;
+                if (v === 'inactive') return !k.is_active;
+                return k.is_active && !k.assigned_terminal;
+            },
+        },
+        sorters: {
+            name: (k) => k.full_name,
+            terminal: (k) => k.assigned_terminal?.name || '',
+            login: (k) => k.last_login_at || '',
+            status: (k) => (k.is_active ? 0 : 1),
+        },
+        defaultSort: { key: 'name', dir: 'asc' },
+        renderRow: (k) => `
+            <tr>
+                <td data-label="Timekeeper">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="rt-avatar is-sm">${escapeHtml(initialsOf(k.full_name))}</span>
+                        <div>
+                            <div class="rt-cell-title">${escapeHtml(k.full_name)}</div>
+                            <div class="rt-cell-sub">@${escapeHtml(k.username)} · ${escapeHtml(k.email)}</div>
+                        </div>
+                    </div>
+                </td>
+                <td data-label="Terminal">${k.assigned_terminal
+                    ? `<span class="rt-tag is-navy"><i class="bi bi-geo-alt"></i>${escapeHtml(k.assigned_terminal.name)}</span>`
+                    : '<span class="rt-badge is-warning">No terminal</span>'}</td>
+                <td data-label="Last sign-in" class="rt-small">${k.last_login_at ? `<span title="${escapeHtml(formatDateTime(k.last_login_at))}">${escapeHtml(formatRelative(k.last_login_at))}</span>` : '<span class="rt-subtle">Never</span>'}${k.must_change_password ? '<div class="rt-cell-sub text-warning">Must change password</div>' : ''}</td>
+                <td data-label="Status">${activeBadge(k.is_active)}</td>
+                <td class="text-end">
+                    <div class="rt-actions">
+                        ${k.is_active ? `<button class="btn btn-sm btn-secondary" data-tk-assign="${escapeHtml(k.id)}"><i class="bi bi-geo-alt"></i>${k.assigned_terminal ? 'Change terminal' : 'Assign terminal'}</button>` : ''}
+                        <div class="dropdown">
+                            <button class="btn btn-icon btn-sm btn-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions for ${escapeHtml(k.full_name)}"><i class="bi bi-three-dots"></i></button>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><button class="dropdown-item" data-tk-edit="${escapeHtml(k.id)}"><i class="bi bi-pencil"></i>Edit account</button></li>
+                                <li><button class="dropdown-item" data-tk-reset="${escapeHtml(k.id)}"><i class="bi bi-key"></i>Reset password</button></li>
+                                ${k.assigned_terminal ? `<li><button class="dropdown-item" data-tk-unassign="${escapeHtml(k.id)}"><i class="bi bi-person-dash"></i>Remove from terminal</button></li>` : ''}
+                                <li><hr class="dropdown-divider"></li>
+                                <li><button class="dropdown-item ${k.is_active ? 'text-danger' : ''}" data-tk-toggle="${escapeHtml(k.id)}"><i class="bi bi-${k.is_active ? 'person-slash' : 'person-check'}"></i>${k.is_active ? 'Deactivate account' : 'Activate account'}</button></li>
+                            </ul>
+                        </div>
+                    </div>
+                </td>
+            </tr>`,
+        onRendered: (body) => {
+            const find = (id) => tkTable.rows.find((k) => k.id === id);
+            body.querySelectorAll('[data-tk-assign]').forEach((b) => b.addEventListener('click', () => openAssignTerminalModal(find(b.getAttribute('data-tk-assign')))));
+            body.querySelectorAll('[data-tk-edit]').forEach((b) => b.addEventListener('click', () => openTimekeeperEditModal(find(b.getAttribute('data-tk-edit')))));
+            body.querySelectorAll('[data-tk-reset]').forEach((b) => b.addEventListener('click', () => openResetPasswordModal(find(b.getAttribute('data-tk-reset')))));
+            body.querySelectorAll('[data-tk-unassign]').forEach((b) => b.addEventListener('click', () => unassignTimekeeper(find(b.getAttribute('data-tk-unassign')))));
+            body.querySelectorAll('[data-tk-toggle]').forEach((b) => b.addEventListener('click', () => toggleTimekeeper(find(b.getAttribute('data-tk-toggle')))));
+        },
+    });
+    document.getElementById('btn-new-timekeeper').addEventListener('click', () => openCreateTimekeeperModal());
+
+    async function loadTimekeepers({ silent = false } = {}) {
+        if (!silent) tkTable.setLoading();
+        try {
+            tkTable.setRows((await apiRequest('/admin/timekeepers?per_page=100')).data || []);
+        } catch (err) {
+            tkTable.setError(formatErrorDetails(err));
+            throw err;
+        }
+    }
+
+    async function openCreateTimekeeperModal() {
+        let free;
+        try {
+            free = (await apiRequest('/admin/terminals?is_active=true&has_timekeeper=false&per_page=100')).data || [];
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+            return;
+        }
+        const body = ctx.openModal('Create timekeeper account', `
+            <form novalidate>
+                <div class="rt-form-grid">
+                    <div class="is-full">
+                        <label class="form-label" for="tk-name">Full name</label>
+                        <input type="text" id="tk-name" name="full_name" class="form-control" required maxlength="150">
+                    </div>
+                    <div>
+                        <label class="form-label" for="tk-user">Username</label>
+                        <input type="text" id="tk-user" name="username" class="form-control" required maxlength="50" placeholder="e.g. tk_mati" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="form-label" for="tk-email">Email</label>
+                        <input type="email" id="tk-email" name="email" class="form-control" required maxlength="255" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="form-label" for="tk-pw">Temporary password</label>
+                        <input type="password" id="tk-pw" name="password" class="form-control" minlength="8" required autocomplete="new-password">
+                        <div class="form-text">At least 8 characters. They must change it at first sign-in.</div>
+                    </div>
+                    <div>
+                        <label class="form-label" for="tk-term">Terminal <span class="rt-optional">(optional)</span></label>
+                        <select id="tk-term" name="terminal_id" class="form-select">
+                            <option value="">Assign later</option>
+                            ${free.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)} (${escapeHtml(t.code)})</option>`).join('')}
+                        </select>
+                        <div class="form-text">Only terminals without a timekeeper are listed.</div>
+                    </div>
+                </div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create account</button>
+                </div>
+            </form>`, { subtitle: 'Share the username and temporary password with the timekeeper directly.' });
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest('/admin/timekeepers', {
+                        method: 'POST',
+                        body: {
+                            full_name: String(fd.get('full_name')).trim(),
+                            username: String(fd.get('username')).trim(),
+                            email: String(fd.get('email')).trim(),
+                            password: fd.get('password'),
+                            terminal_id: fd.get('terminal_id') || null,
+                            must_change_password: true,
+                        },
+                    });
+                    ctx.closeModal();
+                    showToast('Timekeeper account created.');
+                    await loadTimekeepers({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    function openTimekeeperEditModal(k) {
+        if (!k) return;
+        const body = ctx.openModal('Edit timekeeper account', `
+            <form novalidate>
+                <div class="rt-form-grid">
+                    <div class="is-full">
+                        <label class="form-label" for="tke-name">Full name</label>
+                        <input type="text" id="tke-name" name="full_name" class="form-control" required maxlength="150" value="${escapeHtml(k.full_name)}">
+                    </div>
+                    <div>
+                        <label class="form-label" for="tke-user">Username</label>
+                        <input type="text" id="tke-user" name="username" class="form-control" required maxlength="50" value="${escapeHtml(k.username)}" autocomplete="off">
+                    </div>
+                    <div>
+                        <label class="form-label" for="tke-email">Email</label>
+                        <input type="email" id="tke-email" name="email" class="form-control" required maxlength="255" value="${escapeHtml(k.email)}" autocomplete="off">
+                    </div>
+                </div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save changes</button>
+                </div>
+            </form>`, { subtitle: `@${k.username}` });
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}`, {
+                        method: 'PUT',
+                        body: {
+                            full_name: String(fd.get('full_name')).trim(),
+                            username: String(fd.get('username')).trim(),
+                            email: String(fd.get('email')).trim(),
+                            is_active: k.is_active,
+                        },
+                    });
+                    ctx.closeModal();
+                    showToast('Account updated.');
+                    await loadTimekeepers({ silent: true });
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    async function openAssignTerminalModal(k) {
+        if (!k) return;
+        let terms;
+        try {
+            terms = (await apiRequest('/admin/terminals?is_active=true&per_page=100')).data || [];
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+            return;
+        }
+        const body = ctx.openModal(`${k.assigned_terminal ? 'Change' : 'Assign'} terminal`, `
+            <form novalidate>
+                <label class="form-label" for="tka-term">Terminal</label>
+                <select id="tka-term" name="terminal_id" class="form-select" required>
+                    <option value="">Select a terminal…</option>
+                    ${terms.map((t) => {
+                        const taken = t.assigned_timekeeper && t.assigned_timekeeper.id !== k.id;
+                        return `<option value="${escapeHtml(t.id)}" ${taken ? 'disabled' : ''} ${k.assigned_terminal?.id === t.id ? 'selected' : ''}>${escapeHtml(t.name)} (${escapeHtml(t.code)})${taken ? ` · ${escapeHtml(t.assigned_timekeeper.full_name)}` : ''}</option>`;
+                    }).join('')}
+                </select>
+                <div class="form-text">Terminals that already have a timekeeper can’t be chosen. To swap, change it from the Terminals page.</div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save assignment</button>
+                </div>
+            </form>`, { subtitle: `${k.full_name} (@${k.username})` });
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const terminalId = new FormData(e.target).get('terminal_id');
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}/assignment`, { method: 'PUT', body: { terminal_id: terminalId } });
+                    ctx.closeModal();
+                    showToast('Terminal assignment saved.');
+                    await loadTimekeepers({ silent: true });
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    async function unassignTimekeeper(k) {
+        if (!k?.assigned_terminal) return;
+        const ok = await confirmDialog({
+            title: `Remove ${k.full_name} from ${k.assigned_terminal.name}?`,
+            bodyHtml: '<p class="mb-0">The terminal will have no timekeeper until someone is assigned. The account stays active.</p>',
+            confirmLabel: 'Remove from terminal',
+            tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+            await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}/assignment`, { method: 'DELETE' });
+            showToast(`${k.full_name} removed from ${k.assigned_terminal.name}.`);
+            await loadTimekeepers({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    async function toggleTimekeeper(k) {
+        if (!k) return;
+        const next = !k.is_active;
+        const ok = await confirmDialog({
+            title: `${next ? 'Activate' : 'Deactivate'} ${k.full_name}?`,
+            bodyHtml: next
+                ? '<p class="mb-0">They can sign in again. Assign a terminal so they can log checkpoints.</p>'
+                : '<p class="mb-0">They can no longer sign in or log checkpoints. Their recorded history is kept.</p>',
+            confirmLabel: next ? 'Activate' : 'Deactivate',
+            tone: next ? 'primary' : 'danger',
+        });
+        if (!ok) return;
+        try {
+            await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}/status`, { method: 'PATCH', body: { is_active: next } });
+            showToast(`${k.full_name} ${next ? 'activated' : 'deactivated'}.`);
+            await loadTimekeepers({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    function openResetPasswordModal(k) {
+        if (!k) return;
+        const body = ctx.openModal('Reset password', `
+            <form novalidate>
+                <div class="mb-3">
+                    <label class="form-label" for="rp-pw">New temporary password</label>
+                    <input type="password" id="rp-pw" name="new_password" class="form-control" minlength="8" required autocomplete="new-password">
+                    <div class="form-text">At least 8 characters. Share it with the timekeeper directly.</div>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" name="must_change_password" id="rp-must" checked>
+                    <label class="form-check-label" for="rp-must">Require a new password at next sign-in</label>
+                </div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-warning">Reset password</button>
+                </div>
+            </form>`, { subtitle: `${k.full_name} (@${k.username})` });
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!e.target.reportValidity()) return;
+            const fd = new FormData(e.target);
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}/reset-password`, {
+                        method: 'POST',
+                        body: { new_password: fd.get('new_password'), must_change_password: e.target.querySelector('#rp-must').checked },
+                    });
+                    ctx.closeModal();
+                    showToast(`Password reset for @${k.username}.`);
+                    await loadTimekeepers({ silent: true });
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    return { loadBuses, loadDrivers, loadTerminals, loadRoutes, loadTimekeepers };
+}
+
+function initialsOf(name) {
+    return String(name || '').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join('') || '?';
+}
+

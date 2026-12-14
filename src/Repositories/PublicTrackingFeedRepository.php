@@ -13,6 +13,17 @@ use PDO;
  */
 final class PublicTrackingFeedRepository
 {
+    /**
+     * Read-only lookup of the bus plate number for a feed row. Plate numbers are printed on
+     * the bus itself, so they are public-safe and let passengers identify their bus.
+     * The feed table (and therefore Realtime payloads) is unchanged; clients keep the plate
+     * from the REST response when merging Realtime rows.
+     */
+    private const PLATE_NUMBER_SQL = '(SELECT b.plate_number FROM public.trips t'
+        . ' JOIN public.daily_dispatches dd ON dd.id = t.daily_dispatch_id'
+        . ' JOIN public.buses b ON b.id = dd.bus_id'
+        . ' WHERE t.id = f.trip_id) AS plate_number';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -125,7 +136,9 @@ final class PublicTrackingFeedRepository
      */
     public function findByTripId(string $tripId): ?array
     {
-        $stmt = $this->db->prepare('SELECT * FROM public.public_tracking_feed WHERE trip_id = :trip_id LIMIT 1');
+        $stmt = $this->db->prepare(
+            'SELECT f.*, ' . self::PLATE_NUMBER_SQL . ' FROM public.public_tracking_feed f WHERE f.trip_id = :trip_id LIMIT 1'
+        );
         $stmt->execute([':trip_id' => $tripId]);
         $row = $stmt->fetch();
 
@@ -138,6 +151,7 @@ final class PublicTrackingFeedRepository
             'trip_code' => (string) $row['trip_code'],
             'operating_date' => (string) $row['operating_date'],
             'bus_number' => (string) $row['bus_number'],
+            'plate_number' => isset($row['plate_number']) ? (string) $row['plate_number'] : null,
             'bus_type' => (string) $row['bus_type'],
             'route_code' => (string) $row['route_code'],
             'route_name' => (string) $row['route_name'],
@@ -164,7 +178,8 @@ final class PublicTrackingFeedRepository
     public function findByTripCode(string $tripCode): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT * FROM public.public_tracking_feed WHERE LOWER(TRIM(trip_code)) = LOWER(TRIM(:trip_code)) LIMIT 1'
+            'SELECT f.*, ' . self::PLATE_NUMBER_SQL
+            . ' FROM public.public_tracking_feed f WHERE LOWER(TRIM(f.trip_code)) = LOWER(TRIM(:trip_code)) LIMIT 1'
         );
         $stmt->execute([':trip_code' => $tripCode]);
         $row = $stmt->fetch();
@@ -220,9 +235,10 @@ final class PublicTrackingFeedRepository
         $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
+        $plateSql = self::PLATE_NUMBER_SQL;
         $sql = <<<SQL
-            SELECT *
-            FROM public.public_tracking_feed
+            SELECT f.*, {$plateSql}
+            FROM public.public_tracking_feed f
             WHERE {$whereSql}
             ORDER BY
                 CASE trip_status
@@ -321,6 +337,7 @@ final class PublicTrackingFeedRepository
             'trip_code' => (string) $row['trip_code'],
             'operating_date' => (string) $row['operating_date'],
             'bus_number' => (string) $row['bus_number'],
+            'plate_number' => isset($row['plate_number']) ? (string) $row['plate_number'] : null,
             'bus_type' => (string) $row['bus_type'],
             'route_code' => (string) $row['route_code'],
             'route_name' => (string) $row['route_name'],

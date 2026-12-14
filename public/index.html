@@ -3,174 +3,139 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Davao–Mati Live Bus Tracker | Public Commuter Portal</title>
+    <title>Routify · Where's my bus today? | Mati–Davao bus tracker</title>
+    <meta name="description" content="Live departures, service advisories and checkpoint updates for buses on the Mati–Davao corridor.">
+    <meta name="theme-color" content="#ffffff">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
     <link href="assets/css/app.css" rel="stylesheet">
 </head>
 <body>
-    <!-- Top Navbar -->
-    <nav class="navbar navbar-expand-lg navbar-dark dm-navbar sticky-top">
-        <div class="container">
-            <a class="navbar-brand d-flex align-items-center gap-2 fw-semibold" href="index.html">
-                <span class="dm-brand-badge"><i class="bi bi-bus-front-fill"></i></span>
+    <header class="rt-public-header">
+        <div class="container-xl">
+            <a class="rt-brand" href="index.html" aria-label="Routify home">
+                <span class="rt-brand-mark"><i class="bi bi-bus-front-fill"></i></span>
                 <span>
-                    Davao–Mati Bus Tracker
-                    <small class="d-block fw-normal text-white-50" style="font-size: 0.72rem;">Terminal &amp; Checkpoint Live Feed</small>
+                    <span class="rt-brand-name">Routify</span>
+                    <span class="rt-brand-sub">Mati ⇄ Davao bus tracker</span>
                 </span>
             </a>
-
-            <div class="d-flex align-items-center gap-2 ms-auto">
-                <span id="realtime-status-pill" class="realtime-pill">
+            <div class="ms-auto d-flex align-items-center gap-2">
+                <span id="realtime-status-pill" class="realtime-pill" title="Live updates status">
                     <span class="realtime-dot"></span>
-                    <span data-realtime-label>Connecting...</span>
+                    <span data-realtime-label>Connecting…</span>
                 </span>
-                <a href="login.html" class="btn btn-sm btn-outline-light">
-                    <i class="bi bi-person-lock me-1"></i>Staff Login
+                <a href="login.html" class="btn btn-ghost btn-sm" title="Staff sign in">
+                    <i class="bi bi-person-badge"></i><span class="d-none d-sm-inline">Staff</span>
                 </a>
             </div>
         </div>
-    </nav>
+    </header>
 
-    <main class="container py-4">
-        <!-- Public Service Advisories -->
-        <section id="announcements-section" class="mb-4 d-none">
-            <div class="dm-card p-3 border-start border-4 border-warning">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                    <h6 class="mb-0 fw-bold text-dark">
-                        <i class="bi bi-megaphone-fill text-warning me-2"></i>Service Advisories &amp; Announcements
-                    </h6>
-                    <span id="announcements-count" class="badge text-bg-warning text-dark">0</span>
-                </div>
-                <div id="announcements-list" class="d-flex flex-column gap-2"></div>
+    <main class="container-xl rt-public-main">
+        <div class="rt-hero">
+            <div>
+                <h1>Where's my bus today?</h1>
+                <p>Live departures and checkpoint updates along the Mati–Davao corridor.</p>
             </div>
+            <span class="rt-date-chip"><i class="bi bi-calendar3"></i><span id="today-label">Today</span></span>
+        </div>
+
+        <!-- Service advisories (published announcements) -->
+        <section id="announcements-section" aria-label="Service advisories" hidden>
+            <div id="announcements-list" class="rt-advisories"></div>
         </section>
 
-        <!-- Route Corridor Overview & Filter Controls -->
-        <section class="dm-card p-3 p-md-4 mb-4">
-            <div class="row g-3 align-items-end">
-                <div class="col-12 col-md-4">
-                    <label for="filter-search" class="form-label small fw-semibold text-muted mb-1">Search Trip / Bus / Checkpoint</label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" id="filter-search" class="form-control" placeholder="e.g. MD-2026..., Bus 101, Tagum">
+        <div class="rt-tracker">
+            <div class="rt-tracker-side">
+                <!-- Trip finder -->
+                <section class="rt-card rt-finder" aria-labelledby="finder-title">
+                    <div class="rt-finder-head">
+                        <h2 id="finder-title"><i class="bi bi-signpost-split-fill"></i>Find your bus</h2>
                     </div>
-                </div>
-                <div class="col-6 col-md-2">
-                    <label for="filter-date" class="form-label small fw-semibold text-muted mb-1">Operating Date</label>
-                    <input type="date" id="filter-date" class="form-control">
-                </div>
-                <div class="col-6 col-md-2">
-                    <label for="filter-route" class="form-label small fw-semibold text-muted mb-1">Direction / Route</label>
-                    <select id="filter-route" class="form-select">
-                        <option value="">All Directions</option>
-                    </select>
-                </div>
-                <div class="col-6 col-md-2">
-                    <label for="filter-bus-type" class="form-label small fw-semibold text-muted mb-1">Bus Type</label>
-                    <select id="filter-bus-type" class="form-select">
-                        <option value="">All Types</option>
-                        <option value="ac">AC</option>
-                        <option value="non_ac">Non-AC</option>
-                    </select>
-                </div>
-                <div class="col-6 col-md-2">
-                    <label for="filter-status" class="form-label small fw-semibold text-muted mb-1">Trip Status</label>
-                    <select id="filter-status" class="form-select">
-                        <option value="">All Statuses</option>
-                        <option value="scheduled">Scheduled</option>
-                        <option value="departed">Departed</option>
-                        <option value="in_transit">In Transit</option>
-                        <option value="arrived">Arrived</option>
-                        <option value="delayed">Delayed</option>
-                        <option value="completed">Completed</option>
-                        <option value="cancelled">Cancelled</option>
-                    </select>
-                </div>
+
+                    <div id="direction-seg" class="rt-seg is-block is-lg" role="group" aria-label="Travel direction">
+                        <button type="button" data-value="" disabled><span class="rt-skel" style="width:110px"></span></button>
+                    </div>
+
+                    <div class="rt-stop-pick">
+                        <div class="rt-stop-field">
+                            <span class="rt-stop-dot" aria-hidden="true"></span>
+                            <div>
+                                <label for="board-select">Boarding at</label>
+                                <select id="board-select" aria-describedby="finder-hint"></select>
+                            </div>
+                            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                        </div>
+                        <button type="button" id="btn-swap" class="rt-swap" title="Swap boarding and destination" aria-label="Swap boarding and destination">
+                            <i class="bi bi-arrow-down-up"></i>
+                        </button>
+                        <div class="rt-stop-field">
+                            <span class="rt-stop-dot is-dest" aria-hidden="true"></span>
+                            <div>
+                                <label for="dest-select">Going to</label>
+                                <select id="dest-select"></select>
+                            </div>
+                            <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                        </div>
+                    </div>
+
+                    <div class="rt-finder-foot">
+                        <span id="last-refreshed-label"><i class="bi bi-arrow-repeat me-1"></i>Loading…</span>
+                        <button id="btn-refresh" type="button" class="btn btn-ghost btn-sm"><i class="bi bi-arrow-clockwise"></i>Refresh</button>
+                    </div>
+                    <p id="finder-hint" class="rt-sr-only">Destination choices only include terminals after your boarding terminal in the selected direction.</p>
+                </section>
+
+                <!-- Results -->
+                <section class="d-flex flex-column gap-2" aria-labelledby="results-title" aria-live="polite">
+                    <div class="rt-results-head">
+                        <h2 id="results-title">Buses</h2>
+                        <span id="results-count" class="rt-small rt-muted"></span>
+                    </div>
+                    <div id="results" class="rt-results">
+                        <div class="rt-card p-3"><span class="rt-skel" style="width:50%"></span><span class="rt-skel mt-3" style="height:28px;width:80%"></span><span class="rt-skel mt-3" style="width:60%"></span></div>
+                        <div class="rt-card p-3"><span class="rt-skel" style="width:50%"></span><span class="rt-skel mt-3" style="height:28px;width:80%"></span><span class="rt-skel mt-3" style="width:60%"></span></div>
+                    </div>
+                    <div id="results-more"></div>
+                </section>
             </div>
 
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top">
-                <div id="corridor-pills" class="small text-muted d-flex flex-wrap align-items-center gap-1">
-                    <i class="bi bi-signpost-split me-1 text-primary"></i>
-                    <span>Loading official checkpoints...</span>
+            <!-- Live route map -->
+            <section class="rt-tracker-map" aria-label="Live route map">
+                <div class="rt-map-wrap h-100">
+                    <div id="route-map" class="rt-map"></div>
+                    <div id="map-legend-slot"></div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
-                    <small id="last-refreshed-label" class="text-muted"></small>
-                    <button id="btn-refresh" type="button" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-arrow-clockwise me-1"></i>Refresh
-                    </button>
-                </div>
-            </div>
-        </section>
-
-        <!-- Summary KPI Strip -->
-        <section class="row g-3 mb-4">
-            <div class="col-6 col-md-3">
-                <div class="dm-kpi-card">
-                    <div class="dm-kpi-label">Trips Shown</div>
-                    <div id="stat-total" class="dm-kpi-value">0</div>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="dm-kpi-card">
-                    <div class="dm-kpi-label">Active On Route</div>
-                    <div id="stat-active" class="dm-kpi-value text-primary">0</div>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="dm-kpi-card">
-                    <div class="dm-kpi-label">Delayed</div>
-                    <div id="stat-delayed" class="dm-kpi-value text-warning">0</div>
-                </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <div class="dm-kpi-card">
-                    <div class="dm-kpi-label">Completed</div>
-                    <div id="stat-completed" class="dm-kpi-value text-success">0</div>
-                </div>
-            </div>
-        </section>
-
-        <!-- Live Trips Grid -->
-        <section>
-            <div id="trips-loading" class="text-center py-5 text-muted">
-                <div class="spinner-border text-primary mb-2" role="status"></div>
-                <div>Loading live bus departures...</div>
-            </div>
-
-            <div id="trips-empty" class="dm-card p-5 text-center text-muted d-none">
-                <i class="bi bi-bus-front fs-1 d-block mb-2 opacity-50"></i>
-                <h6 class="fw-semibold text-dark">No matching bus trips found</h6>
-                <p class="mb-0 small">Try choosing another operating date, route direction, or search term.</p>
-            </div>
-
-            <div id="trips-grid" class="row g-3"></div>
-        </section>
+            </section>
+        </div>
     </main>
 
-    <!-- Trip Checkpoint Progress Modal -->
-    <div class="modal fade" id="tripDetailModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <div>
-                        <h5 class="modal-title fw-bold mb-0" id="detail-trip-code">Trip Details</h5>
-                        <small class="text-muted" id="detail-route-subtitle"></small>
-                    </div>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                </div>
-                <div class="modal-body" id="detail-modal-body">
-                    <div class="text-center py-4 text-muted">Loading checkpoint timeline...</div>
-                </div>
-                <div class="modal-footer">
-                    <small class="text-muted me-auto">Updates automatically via Supabase Realtime</small>
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Close</button>
-                </div>
-            </div>
+    <footer class="rt-public-footer">
+        <div class="container-xl d-flex flex-wrap justify-content-between gap-2">
+            <span><i class="bi bi-info-circle me-1"></i>Bus positions come from timekeeper check-ins at each terminal. Locations between terminals are not GPS-tracked.</span>
+            <span>Routify · Mati–Davao corridor</span>
         </div>
+    </footer>
+
+    <!-- Trip detail drawer (bottom sheet on mobile) -->
+    <div class="offcanvas offcanvas-end rt-drawer" tabindex="-1" id="trip-drawer" aria-labelledby="trip-drawer-title">
+        <div class="offcanvas-header">
+            <div class="min-w-0">
+                <h2 class="offcanvas-title" id="trip-drawer-title">Trip details</h2>
+                <div id="trip-drawer-sub" class="rt-small rt-muted mt-1"></div>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body" id="trip-drawer-body"></div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="module" src="assets/js/public.js"></script>
 </body>
