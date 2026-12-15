@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Auth\AuthContext;
+use App\Core\TimeRules;
 use App\Repositories\ActivityLogRepository;
 use App\Repositories\PublicTrackingFeedRepository;
 use App\Repositories\RouteRepository;
@@ -25,6 +26,9 @@ use Throwable;
  * too close are moved back so departures stay at least an hour apart.
  *
  * When the trip back is completed, the bus's shift is over for the day.
+ *
+ * The turnaround and the hour spacing apply only with TIME_RULES on (see TimeRules); with them
+ * off, the trip back is set for the moment the bus arrived and it can leave right away.
  */
 final class ShiftService
 {
@@ -127,13 +131,21 @@ final class ShiftService
 
         $reverse = $this->reverseRoute($trip['route']);
         if ($reverse === null) {
-            return;
+            throw new \RuntimeException(sprintf(
+                'No active route goes %s → %s, so the bus has no trip back. Activate or add that route.',
+                $trip['route']['destination_terminal']['name'],
+                $trip['route']['origin_terminal']['name']
+            ));
         }
 
         $tz = $this->tz();
         $arrived = new DateTimeImmutable((string) $trip['actual_arrival'], $tz);
         $estimated = $trip['expected_arrival'] !== null ? new DateTimeImmutable((string) $trip['expected_arrival'], $tz) : $arrived;
-        $ready = max($arrived, $estimated)->add(new DateInterval('PT' . self::TURNAROUND_MINUTES . 'M'));
+        $rules = TimeRules::enabled();
+        // With the time rules off the bus can head back the moment it arrives.
+        $ready = $rules
+            ? max($arrived, $estimated)->add(new DateInterval('PT' . self::TURNAROUND_MINUTES . 'M'))
+            : $arrived;
         $origin = (string) $trip['route']['destination_terminal']['id'];
         $date = (string) $trip['operating_date'];
 
@@ -141,7 +153,7 @@ final class ShiftService
         if ($next !== null) {
             // The trip back is already planned (automatic timetable): keep it unless the bus
             // came in too late for it.
-            if ($next['status'] !== 'scheduled' || $next['route']['id'] !== $reverse['id']) {
+            if (!$rules || $next['status'] !== 'scheduled' || $next['route']['id'] !== $reverse['id']) {
                 return;
             }
             $planned = new DateTimeImmutable((string) $next['scheduled_departure'], $tz);
@@ -165,36 +177,26 @@ final class ShiftService
             return;
         }
 
-        $driverId = $trip['primary_driver']['id'] ?? null;
-        $slot = $this->queueSlot($origin, $date, $ready, null);
+        $slot = $rules ? $this->queueSlot($origin, $date, $ready, null) : $ready;
         if ($slot->format('Y-m-d') !== $date) {
             // Late in the day: still give the bus its trip back (the timekeeper can send it off
-            // as soon as it is there); its planned time is the last minute of the day.
-            $slot = new DateTimeImmutable($date . ' 23:59', $tz);
-        } else {
+            // as soon as it is there), at its ready time or the last minute of the day.
+            $slot = $ready->format('Y-m-d') === $date ? $ready : new DateTimeImmutable($date . ' 23:59', $tz);
+        } elseif ($rules) {
             $this->makeRoomAfter($actor, $origin, $date, $slot, null);
         }
-        $created = $this->tripService->create($actor, [
-            'daily_dispatch_id' => (string) $trip['daily_dispatch_id'],
-            'bus_id' => null,
-            'operating_date' => null,
-            'route_id' => (string) $reverse['id'],
-            'trip_code' => null,
-            'scheduled_departure' => $slot->format(DATE_ATOM),
-            'expected_arrival' => null,
-            'primary_driver_id' => $driverId,
-            'relief_driver_ids' => [],
-        ], null);
+        $created = $this->createTripBack($actor, $trip, (string) $reverse['id'], $slot);
         $this->activityLogs->record(
             $actor->id,
             'shift.return_scheduled',
             'trip',
             (string) $created['id'],
             sprintf(
-                'Bus %s completed %s; its trip back %s (same driver) leaves %s at %s.',
+                'Bus %s completed %s; its trip back %s (driver %s) leaves %s at %s.',
                 $bus,
                 $trip['trip_code'],
                 $created['trip_code'],
+                $created['primary_driver']['full_name'] ?? 'unassigned',
                 $trip['route']['destination_terminal']['name'],
                 $slot->format('g:i A')
             ),
@@ -202,6 +204,50 @@ final class ShiftService
             ['scheduled_departure' => $slot->format(DATE_ATOM)],
             null
         );
+    }
+
+    /**
+     * Creates the trip back with the trip out's driver; if that driver cannot take it (inactive
+     * or booked elsewhere), the bus's default driver for the day takes it instead.
+     *
+     * @return array<string, mixed>
+     */
+    private function createTripBack(AuthContext $actor, array $tripOut, string $reverseRouteId, DateTimeImmutable $slot): array
+    {
+        $candidates = array_values(array_unique(array_filter([
+            $tripOut['primary_driver']['id'] ?? null,
+            $this->defaultDriverId((string) $tripOut['daily_dispatch_id']),
+        ])));
+        if ($candidates === []) {
+            $candidates = [null];
+        }
+        $firstError = null;
+        foreach ($candidates as $driverId) {
+            try {
+                return $this->tripService->create($actor, [
+                    'daily_dispatch_id' => (string) $tripOut['daily_dispatch_id'],
+                    'bus_id' => null,
+                    'operating_date' => null,
+                    'route_id' => $reverseRouteId,
+                    'trip_code' => null,
+                    'scheduled_departure' => $slot->format(DATE_ATOM),
+                    'expected_arrival' => null,
+                    'primary_driver_id' => $driverId,
+                    'relief_driver_ids' => [],
+                ], null, true);
+            } catch (Throwable $e) {
+                $firstError ??= $e;
+            }
+        }
+        throw $firstError;
+    }
+
+    private function defaultDriverId(string $dispatchId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT default_driver_id FROM public.daily_dispatches WHERE id = CAST(:id AS UUID)');
+        $stmt->execute([':id' => $dispatchId]);
+        $id = $stmt->fetchColumn();
+        return is_string($id) && $id !== '' ? $id : null;
     }
 
     /**

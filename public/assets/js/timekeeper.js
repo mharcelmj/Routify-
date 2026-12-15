@@ -347,6 +347,7 @@ async function loadQueue({ silent = false } = {}) {
         ]);
         queueTrips = res?.data?.trips || [];
         tripBackIssues = res?.data?.trip_back_issues || [];
+        timeRules = res?.data?.time_rules === true;
         feedMap = feedIndex(feed);
         $('badge-queue-count').textContent = String(queueTrips.length);
         renderHeadChips();
@@ -401,6 +402,8 @@ function renderStats() {
 }
 
 let tripBackIssues = [];
+/** Server's TIME_RULES switch: when off, a bus can be sent off at any time. */
+let timeRules = false;
 
 /** Buses that finished their trip here but whose trip back could not be set up (with the reason). */
 function tripBackIssuesNote() {
@@ -581,6 +584,7 @@ function earliestDeparture(t) {
 }
 
 function departureLocked(t) {
+    if (!timeRules) return false;
     // A trip back can leave as soon as the bus has come in on its trip out.
     if (t.bus_arrived_at) return false;
     return Boolean(t.checkpoint?.is_origin && t.allowed_actions.includes('departure') && Date.now() < earliestDeparture(t));

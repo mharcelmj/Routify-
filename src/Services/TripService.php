@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Auth\AuthContext;
 use App\Config\Database;
 use App\Core\HttpException;
+use App\Core\TimeRules;
 use App\Patterns\Observer\TrackingEvent;
 use App\Patterns\Observer\TrackingSubject;
 use App\Patterns\State\TripStateContext;
@@ -106,7 +107,7 @@ final class TripService
      * } $payload
      * @return array<string, mixed>
      */
-    public function create(AuthContext $actor, array $payload, ?string $ipAddress): array
+    public function create(AuthContext $actor, array $payload, ?string $ipAddress, bool $tripBack = false): array
     {
         $route = $this->routes->findById($payload['route_id'], true);
         if ($route === null) {
@@ -136,7 +137,7 @@ final class TripService
             );
         }
 
-        return Database::transaction(function () use ($actor, $payload, $route, $expectedArrival, $ipAddress): array {
+        return Database::transaction(function () use ($actor, $payload, $route, $expectedArrival, $ipAddress, $tripBack): array {
             $dispatch = $this->resolveOrCreateDispatch($actor, $payload, $ipAddress);
             $busId = (string) $dispatch['bus']['id'];
             $operatingDate = (string) $dispatch['operating_date'];
@@ -158,8 +159,11 @@ final class TripService
             // One round trip per bus per day
             $this->assertShiftAllows($dispatch, $route, $payload['scheduled_departure']);
 
-            // Overlap checks (bus + drivers)
-            $this->assertOriginSpacing($route, $payload['scheduled_departure'], null);
+            // Overlap checks (bus + drivers). A bus's automatic trip back skips the 1-hour
+            // spacing: the bus is already at the terminal and leaves when the timekeeper sends it.
+            if (!$tripBack) {
+                $this->assertOriginSpacing($route, $payload['scheduled_departure'], null);
+            }
             $this->assertNoBusConflict($busId, $payload['scheduled_departure'], $expectedArrival, null);
             $this->assertNoDriverConflicts(
                 array_merge([$primaryDriverId], $reliefDriverIds),
@@ -665,6 +669,9 @@ final class TripService
      */
     private function assertOriginSpacing(array $route, string $scheduledDeparture, ?string $excludeTripId): void
     {
+        if (!TimeRules::enabled()) {
+            return;
+        }
         $origin = $route['stops'][0]['terminal_id'] ?? null;
         if ($origin === null) {
             return;

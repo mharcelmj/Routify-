@@ -232,6 +232,7 @@ Because this backend uses **Apache + PHP 8.3 + `pdo_pgsql` + stateful PHP sessio
    - `SUPABASE_PUBLISHABLE_KEY=<your_publishable_key>`
    - `MAPTILER_API_KEY=<your_maptiler_key>` (optional; map tiles. Without it the map uses OpenStreetMap tiles)
    - `AUTO_DAILY_SCHEDULE=false` (optional; turns off the automatic daily timetable, which is on by default)
+   - `TIME_RULES=true` (optional; turns on the time rules: departures from a terminal at least 1 hour apart, Departed only from 15 minutes before the scheduled time, and a 1:30 turnaround before the trip back. Off by default, so a bus can be sent off as soon as it is at the terminal)
    - `DB_HOST=aws-1-ap-northeast-2.pooler.supabase.com`
    - `DB_PORT=5432`
    - `DB_NAME=postgres`
