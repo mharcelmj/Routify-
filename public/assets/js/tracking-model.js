@@ -210,12 +210,26 @@ export function legStates(row, highlight = null) {
         let state = '';
         if (row?.trip_status === 'completed') state = 'is-done';
         else if (i < latest) state = s[i]?.status === 'skipped' || s[i - 1]?.status === 'skipped' ? 'is-gap' : 'is-done';
-        else if (i === latest && r.phase === 'left_terminal') state = row?.trip_status === 'delayed' ? 'is-delayed' : 'is-done';
+        else if (i === latest && r.phase === 'left_terminal') state = row?.trip_status === 'delayed' ? 'is-delayed is-enroute' : 'is-enroute';
         if (highlight && (i < highlight[0] || i >= highlight[1]) && !state) state = 'is-dim';
         else if (highlight && i >= highlight[0] && i < highlight[1]) state = `${state} is-trip`;
         legs.push(state.trim());
     }
     return legs;
+}
+
+/**
+ * Where to draw the bus on a stop-to-stop progress line, as a percentage (0 = first stop,
+ * 100 = last stop). Between two stops after a departure, at a stop after an arrival.
+ */
+export function trackPosition(row) {
+    const n = snapshotOf(row).length;
+    if (n < 2) return 0;
+    const r = lastReport(row);
+    if (r.phase === 'finished') return 100;
+    if (!r.seq || r.phase === 'not_departed' || r.phase === 'cancelled') return 0;
+    const at = r.seq - 1 + (r.phase === 'left_terminal' ? 0.5 : 0);
+    return Math.min(100, Math.max(0, (at / (n - 1)) * 100));
 }
 
 /**

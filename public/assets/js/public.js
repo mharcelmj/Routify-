@@ -32,6 +32,7 @@ import {
     arrivalEstimate,
     checkpointGaps,
     busStatus,
+    trackPosition,
     describeLastReport,
     originLateMinutes,
     hasPassedStop,
@@ -347,6 +348,16 @@ function renderResults() {
             <span class="rt-muted rt-small">${gone.length}</span>
         </div>
         <div class="rt-results mt-2">${gone.map((t) => busCard(t, board, dest, true)).join('')}</div>`;
+    const otherDir = state.trips.filter((t) => t.route_code !== route.route_code && t.trip_status !== 'cancelled').length;
+    if (otherDir > 0) {
+        els.more.insertAdjacentHTML('beforeend', `
+        <button type="button" class="rt-other-dir mt-3" id="btn-other-dir">
+            <i class="bi bi-arrow-left-right"></i>
+            <span>${otherDir} more bus${otherDir === 1 ? '' : 'es'} going ${escapeHtml(dest.name)} → ${escapeHtml(board.name)} today</span>
+            <strong>Show</strong>
+        </button>`);
+        document.getElementById('btn-other-dir').addEventListener('click', () => { els.swap.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    }
     document.querySelectorAll('[data-trip]').forEach((el) => el.addEventListener('click', () => openTrip(el.getAttribute('data-trip'))));
 }
 
@@ -380,6 +391,20 @@ function statusRow(t) {
         </div>`;
 }
 
+/** Stop-to-stop line with a bus marker at its live position (moves as check-ins arrive). */
+function liveTrack(t, legs) {
+    const snap = snapshotOf(t);
+    const b = busStatus(t);
+    const pos = trackPosition(t);
+    const moving = b.label === 'Departed';
+    return `
+        <div class="rt-track${moving ? ' is-moving' : ''}" aria-hidden="true">
+            <div class="rt-legs">${legs.map((c) => `<span class="${c}"></span>`).join('')}</div>
+            ${b.label === 'Cancelled' ? '' : `<span class="rt-track-bus is-${b.tone}" style="left:${pos.toFixed(1)}%"><i class="bi bi-bus-front-fill"></i></span>`}
+        </div>
+        <div class="rt-track-ends"><span>${escapeHtml(snap[0]?.terminal_name || '')}</span><span>${escapeHtml(snap[snap.length - 1]?.terminal_name || '')}</span></div>`;
+}
+
 function busCard(t, board, dest, compact = false) {
     const plate = t.plate_number || state.plates.get(t.trip_id);
     const st = passengerStatus(t, board.sequence_order);
@@ -411,7 +436,8 @@ function busCard(t, board, dest, compact = false) {
                     <div class="rt-bus-time-lbl">${escapeHtml(timeLabel(atDest.kind, atDest.event, dest.name, true))}</div>
                 </div>
             </div>`}
-            <div class="rt-legs" aria-hidden="true">${legs.map((c) => `<span class="${c}"></span>`).join('')}</div>
+            ${liveTrack(t, legs)}
+            <div class="rt-bus-more"><span>Full details &amp; timeline</span><i class="bi bi-chevron-right"></i></div>
         </button>`;
 }
 
