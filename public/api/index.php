@@ -441,13 +441,12 @@ $router->group('/v1/tracking', [$requireAuth, $requireStaff, $requireCsrf], stat
 // Dispatch incoming HTTP request
 $request = Request::capture();
 
-// Keep today's regular timetable filled and moving (throttled; never blocks the request on errors).
-if (DailyScheduleService::enabled()) {
-    try {
-        $get('daily_schedule')->tick();
-    } catch (\Throwable $e) {
-        error_log('[daily-schedule] ' . $e->getMessage());
-    }
+// Keep today's regular timetable filled and moving, and make sure every bus that finished
+// its trip out has its trip back (throttled; never blocks the request on errors).
+try {
+    $get('daily_schedule')->tick();
+} catch (\Throwable $e) {
+    error_log('[daily-schedule] ' . $e->getMessage());
 }
 
 $router->dispatch($request);

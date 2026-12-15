@@ -293,7 +293,8 @@ final class TrackingService
         // Origin departure: not more than EARLY_DEPARTURE_MINUTES before the scheduled time, so a bus
         // cannot leave in another trip's slot (departures from a terminal are 1 hour apart).
         // Leaving late is allowed; the delay shows from actual vs scheduled departure.
-        if ($isOrigin && $eventType === 'departure') {
+        // A trip back may leave as soon as the bus has come in on its trip out.
+        if ($isOrigin && $eventType === 'departure' && !$this->busAlreadyHere($trip)) {
             $scheduledDt = new DateTimeImmutable((string) $trip['scheduled_departure'], $tz);
             $earliest = $scheduledDt->modify(sprintf('-%d minutes', self::EARLY_DEPARTURE_MINUTES));
             if ($eventDt < $earliest) {
@@ -437,6 +438,19 @@ final class TrackingService
         }
 
         return $result;
+    }
+
+    /** True when this is the bus's trip back and its trip out has already arrived (the bus is here). */
+    private function busAlreadyHere(array $trip): bool
+    {
+        foreach ($this->trips->listByDispatchId((string) $trip['daily_dispatch_id']) as $leg) {
+            if ($leg['id'] !== $trip['id']
+                && $leg['status'] === 'completed'
+                && strtotime((string) $leg['scheduled_departure']) < strtotime((string) $trip['scheduled_departure'])) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

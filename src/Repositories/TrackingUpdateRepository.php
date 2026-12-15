@@ -309,6 +309,14 @@ final class TrackingUpdateRepository
                 (SELECT COUNT(*) FROM public.delay_reports dr WHERE dr.trip_id = t.id AND dr.status = 'active') AS active_delay_count,
                 prev_t.name AS previous_terminal_name,
                 (
+                    SELECT MAX(o.actual_arrival)
+                    FROM public.trips o
+                    WHERE o.daily_dispatch_id = t.daily_dispatch_id
+                      AND o.id <> t.id
+                      AND o.status = 'completed'
+                      AND o.scheduled_departure < t.scheduled_departure
+                ) AS bus_arrived_at,
+                (
                     SELECT pu.event_time
                     FROM public.tracking_updates pu
                     WHERE pu.trip_id = t.id
@@ -412,6 +420,9 @@ final class TrackingUpdateRepository
                     'departure_time' => $row['previous_departure_time'] !== null ? (string) $row['previous_departure_time'] : null,
                 ],
                 'allowed_actions' => $allowedActions,
+                // Trip back: when the bus came in on its earlier trip (it is already at this terminal
+                // and may leave right away).
+                'bus_arrived_at' => $isOrigin && $row['bus_arrived_at'] !== null ? (string) $row['bus_arrived_at'] : null,
             ];
         }
 

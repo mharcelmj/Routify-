@@ -492,6 +492,8 @@ function earliestDeparture(t) {
 }
 
 function departureLocked(t) {
+    // A trip back can leave as soon as the bus has come in on its trip out.
+    if (t.bus_arrived_at) return false;
     return Boolean(t.checkpoint?.is_origin && t.allowed_actions.includes('departure') && Date.now() < earliestDeparture(t));
 }
 
@@ -521,6 +523,10 @@ function renderTripCard(t) {
         : (t.latest_terminal_name
             ? `<span><i class="bi bi-broadcast"></i>Last report <strong>${escapeHtml(t.latest_terminal_name)}</strong></span>`
             : '<span><i class="bi bi-broadcast"></i>Not departed yet</span>');
+    // Trip back: the bus is already here from its trip out.
+    const here = t.bus_arrived_at && !t.recorded_departure
+        ? `<span class="text-success"><i class="bi bi-geo-alt-fill"></i>Bus arrived here at <strong>${escapeHtml(formatTime(t.bus_arrived_at))}</strong> · can depart now</span>`
+        : '';
 
     const big = [];
     if (t.allowed_actions.includes('arrival')) {
@@ -559,7 +565,7 @@ function renderTripCard(t) {
                 <div class="rt-tk-info">
                     <span><i class="bi bi-calendar-event"></i>Leaves origin <strong>${escapeHtml(formatTime(t.scheduled_departure))}</strong></span>
                     ${expectedHere(t)}
-                    ${last}
+                    ${here || last}
                 </div>
                 ${logged ? `<div class="rt-tk-logged">${logged}</div>` : ''}
             </div>
