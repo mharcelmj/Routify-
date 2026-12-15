@@ -343,11 +343,14 @@ function renderResults() {
     }
 
     els.more.innerHTML = gone.length === 0 ? '' : `
-        <div class="rt-results-head mt-3">
-            <h3 class="rt-results-sub">Already left ${escapeHtml(board.name)} · on the road or arrived</h3>
-            <span class="rt-muted rt-small">${gone.length}</span>
-        </div>
-        <div class="rt-results mt-2">${gone.map((t) => busCard(t, board, dest, true)).join('')}</div>`;
+        <button type="button" class="rt-disclosure" id="btn-toggle-gone" aria-expanded="${state.showDeparted}">
+            <i class="bi bi-chevron-right"></i>${gone.length} bus${gone.length === 1 ? '' : 'es'} already left ${escapeHtml(board.name)} today · on the road or arrived
+        </button>
+        <div class="rt-results mt-2" ${state.showDeparted ? '' : 'hidden'}>${gone.map((t) => busCard(t, board, dest, true)).join('')}</div>`;
+    document.getElementById('btn-toggle-gone')?.addEventListener('click', () => {
+        state.showDeparted = !state.showDeparted;
+        renderResults();
+    });
     const otherDir = state.trips.filter((t) => t.route_code !== route.route_code && t.trip_status !== 'cancelled').length;
     if (otherDir > 0) {
         els.more.insertAdjacentHTML('beforeend', `
