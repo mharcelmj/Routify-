@@ -1239,6 +1239,27 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
 /* Results */
 .rt-results-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; padding: 0 0.15rem; }
 .rt-results-head h2 { font-size: 1rem; font-weight: 700; margin: 0; }
+.rt-results-sub { font-size: 0.875rem; font-weight: 700; color: var(--rt-muted); margin: 0; }
+
+/* Bus status row: last check-in, time and next stop, always visible on the card */
+.rt-bus-status { margin-top: 0.7rem; padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: var(--rt-surface-2, #f4f6f9); border: 1px solid var(--rt-border); display: grid; gap: 0.3rem; text-align: left; }
+.rt-bus-status-pill { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; padding: 0.2rem 0.55rem; border-radius: 999px; background: #e7ebf1; color: #475569; }
+.rt-bus-status-main { font-size: 0.9375rem; color: var(--rt-ink); line-height: 1.35; }
+.rt-bus-status-main strong { font-weight: 700; }
+.rt-bus-status-sub { font-size: 0.8rem; color: var(--rt-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.35rem; }
+.rt-bus-status-sub strong { color: var(--rt-ink); font-weight: 600; }
+.rt-bus-status-sub .bi { font-size: 1rem; vertical-align: -2px; }
+.rt-dot-sep { color: var(--rt-subtle); }
+.rt-late { color: #b45309; font-weight: 600; }
+.rt-bus-status.is-moving { background: #ecfdf3; border-color: #bbf0cf; }
+.rt-bus-status.is-moving .rt-bus-status-pill { background: #16a34a; color: #fff; }
+.rt-bus-status.is-arrived { background: #eff6ff; border-color: #c7dcfb; }
+.rt-bus-status.is-arrived .rt-bus-status-pill { background: #2563eb; color: #fff; }
+.rt-bus-status.is-warning { background: #fff8eb; border-color: #fbdca2; }
+.rt-bus-status.is-warning .rt-bus-status-pill { background: #d97706; color: #fff; }
+.rt-bus-status.is-done .rt-bus-status-pill { background: #14532d; color: #fff; }
+.rt-bus-status.is-danger { background: #fef2f2; border-color: #fbcaca; }
+.rt-bus-status.is-danger .rt-bus-status-pill { background: #dc2626; color: #fff; }
 .rt-results { display: flex; flex-direction: column; gap: 0.75rem; }
 .rt-bus-card {
     background: #fff;

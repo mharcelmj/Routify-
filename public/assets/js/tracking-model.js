@@ -164,6 +164,41 @@ export function passengerStatus(row, boardSeq) {
     return latest === 1 ? 'departed' : 'in_transit';
 }
 
+/**
+ * Everything a passenger needs at a glance, without opening the trip:
+ * { tone, icon, label, where, time, timeLabel, next, nextTime, stop, total, delayed }
+ *  - label: Waiting to depart | Departed | Arrived | Completed | Cancelled
+ *  - where/time: the terminal of the last check-in and when it happened
+ *  - next/nextTime: the next terminal and its estimated arrival
+ */
+export function busStatus(row) {
+    const r = lastReport(row);
+    const snap = snapshotOf(row);
+    const total = snap.length;
+    const delayed = row?.trip_status === 'delayed';
+    const next = nextCheckpoint(row);
+    const base = { stop: r.seq || 0, total, delayed, next: null, nextTime: null };
+    const withNext = (o) => ({
+        ...o,
+        next: next && next.sequence_order !== r.seq ? next.terminal_name : null,
+        nextTime: next && next.sequence_order !== r.seq ? next.estimated_arrival : null,
+    });
+    switch (r.phase) {
+        case 'cancelled':
+            return { ...base, tone: 'danger', icon: 'bi-x-circle', label: 'Cancelled', where: originName(row), time: null, timeLabel: '' };
+        case 'finished': {
+            const last = snap[snap.length - 1];
+            return { ...base, stop: total, tone: 'done', icon: 'bi-flag-fill', label: 'Completed', where: destinationName(row), time: last?.actual_arrival || r.eventTime, timeLabel: 'Arrived' };
+        }
+        case 'not_departed':
+            return { ...base, tone: delayed ? 'warning' : 'neutral', icon: 'bi-clock', label: 'Waiting to depart', where: originName(row), time: row?.scheduled_departure, timeLabel: 'Leaves' };
+        case 'left_terminal':
+            return withNext({ ...base, tone: delayed ? 'warning' : 'moving', icon: 'bi-box-arrow-up-right', label: 'Departed', where: r.terminalName, time: r.eventTime, timeLabel: 'Left' });
+        default:
+            return withNext({ ...base, tone: delayed ? 'warning' : 'arrived', icon: 'bi-geo-alt-fill', label: 'Arrived', where: r.terminalName, time: r.eventTime, timeLabel: 'Arrived' });
+    }
+}
+
 /** Progress legs (one per segment) for a compact progress bar. */
 export function legStates(row, highlight = null) {
     const s = snapshotOf(row);
