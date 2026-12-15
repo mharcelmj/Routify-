@@ -1190,7 +1190,7 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
 .rt-tracker-map .rt-map-wrap, .rt-tracker-map .rt-map { height: 100%; }
 @media (max-width: 991.98px) {
     .rt-tracker { grid-template-columns: 1fr; }
-    .rt-tracker-map { position: relative; top: 0; height: 340px; min-height: 0; order: -1; }
+    .rt-tracker-map { position: relative; top: 0; height: 340px; min-height: 0; order: 1; }
     .rt-tracker-side { display: contents; }
     .rt-finder { order: -2; }
 }
@@ -1826,3 +1826,32 @@ select.rt-dd-native {
     border-radius: 999px; padding: .3rem .75rem; font-size: .8125rem;
 }
 .rt-tk-moved:hover { border-color: #16a34a; }
+
+/* Public: later buses as one-line rows; next-bus pill; fare line; grouped map markers */
+.rt-later { display: flex; flex-direction: column; background: #fff; border: 1px solid var(--rt-border); border-radius: var(--rt-radius-lg); box-shadow: var(--rt-shadow-sm); overflow: hidden; }
+.rt-later-head { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--rt-subtle); padding: 0.7rem 1rem 0.35rem; }
+.rt-bus-row { display: flex; align-items: center; gap: 0.75rem; width: 100%; border: 0; border-top: 1px solid var(--rt-border); background: none; padding: 0.65rem 1rem; text-align: left; color: inherit; cursor: pointer; }
+.rt-later-head + .rt-bus-row { border-top: 0; }
+.rt-bus-row:hover { background: var(--rt-bg); }
+.rt-bus-row.is-selected { background: #fff7ed; }
+.rt-bus-row-time { font-weight: 700; font-size: 0.98rem; color: var(--rt-ink); font-variant-numeric: tabular-nums; min-width: 4.9rem; }
+.rt-bus-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.rt-bus-row-main strong { font-size: 0.875rem; color: var(--rt-ink); }
+.rt-bus-row-sub { font-size: 0.78rem; color: var(--rt-muted); }
+.rt-bus-row-go { color: var(--rt-subtle); }
+.rt-bus-row.is-cancelled .rt-bus-row-time { text-decoration: line-through; opacity: 0.55; }
+.rt-next-pill { margin-top: 0.7rem; display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; font-weight: 700; color: #9a3412; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 999px; padding: 0.2rem 0.65rem; }
+.rt-fare-strip:has(.rt-fare-line) { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.rt-fare-line { font-size: 0.875rem; color: var(--rt-muted); }
+.rt-fare-line i { color: var(--rt-brand); margin-right: 0.35rem; }
+.rt-fare-line strong { color: var(--rt-ink); }
+.rt-fare-strip .btn-link { font-size: 0.8125rem; font-weight: 600; color: var(--rt-navy); text-decoration: none; }
+.rt-bus.is-group { cursor: default; }
+
+/* Round-trip shift tags (each bus runs one trip out and one trip back a day) */
+.rt-shift-tag { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.55rem; margin-right: 0.4rem; font-size: 0.72rem; font-weight: 700; color: #475569; background: #f1f5f9; border-radius: 999px; padding: 0.15rem 0.55rem; }
+.rt-shift-tag.is-ended { color: #334155; background: #e2e8f0; }
+.rt-callout.is-done { background: #f1f5f9; border-color: #e2e8f0; color: #334155; }
+.rt-tk-shift { margin-top: 0.5rem; display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: #475569; background: #f1f5f9; border-radius: 0.5rem; padding: 0.25rem 0.6rem; }
+.rt-tk-shift.is-last { color: #6d28d9; background: #f3e8ff; }
+.rt-tk-shift.is-ended { color: #334155; background: #e2e8f0; }

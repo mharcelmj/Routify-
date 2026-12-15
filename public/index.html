@@ -25,7 +25,7 @@
                 </span>
             </a>
             <div class="ms-auto d-flex align-items-center gap-2">
-                <span id="realtime-status-pill" class="realtime-pill" title="Live updates status">
+                <span id="realtime-status-pill" class="realtime-pill d-none" title="Live updates status">
                     <span class="realtime-dot"></span>
                     <span data-realtime-label>Connecting…</span>
                 </span>
@@ -59,10 +59,6 @@
                 <section class="rt-card rt-finder" aria-labelledby="finder-title">
                     <div class="rt-finder-head">
                         <h2 id="finder-title"><i class="bi bi-signpost-split-fill"></i>Find your bus</h2>
-                    </div>
-
-                    <div id="direction-seg" class="rt-seg is-block is-lg" role="group" aria-label="Travel direction">
-                        <button type="button" data-value="" disabled><span class="rt-skel" style="width:110px"></span></button>
                     </div>
 
                     <div class="rt-stop-pick">

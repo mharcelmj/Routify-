@@ -317,6 +317,14 @@ final class TrackingUpdateRepository
                       AND o.scheduled_departure < t.scheduled_departure
                 ) AS bus_arrived_at,
                 (
+                    SELECT 1 + COUNT(*)
+                    FROM public.trips o
+                    WHERE o.daily_dispatch_id = t.daily_dispatch_id
+                      AND o.id <> t.id
+                      AND o.status <> 'cancelled'
+                      AND o.scheduled_departure < t.scheduled_departure
+                ) AS shift_leg,
+                (
                     SELECT pu.event_time
                     FROM public.tracking_updates pu
                     WHERE pu.trip_id = t.id
@@ -423,6 +431,8 @@ final class TrackingUpdateRepository
                 // Trip back: when the bus came in on its earlier trip (it is already at this terminal
                 // and may leave right away).
                 'bus_arrived_at' => $isOrigin && $row['bus_arrived_at'] !== null ? (string) $row['bus_arrived_at'] : null,
+                // 1 = the bus's trip out, 2 = its trip back (last trip of the day; one round trip per bus).
+                'shift_leg' => min(2, (int) ($row['shift_leg'] ?? 1)),
             ];
         }
 

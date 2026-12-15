@@ -98,7 +98,7 @@ export function coordsFor(code) {
  * @param {(tripId: string) => void} [opts.onSelectBus]
  * @param {(code: string) => void} [opts.onSelectStop]
  */
-export function createCorridorMap(el, { onSelectBus = null, onSelectStop = null } = {}) {
+export function createCorridorMap(el, { onSelectBus = null, onSelectStop = null, groupAtTerminals = false } = {}) {
     if (!window.L) {
         el.innerHTML = '<div class="rt-map-fallback"><div><i class="bi bi-map fs-3 d-block mb-2"></i>The map could not be loaded. Bus positions are still listed beside it.</div></div>';
         const noop = () => {};
@@ -209,10 +209,22 @@ export function createCorridorMap(el, { onSelectBus = null, onSelectStop = null 
         enRouteLayer.clearLayers();
         busMarkers.clear();
         const stacks = new Map();
+        // Buses waiting at their first terminal or finished at the last one: one count per
+        // terminal (public map) instead of a column of labels.
+        const groups = new Map();
 
         busRows.forEach((row) => {
             const p = placementFor(row);
             if (!p) return;
+            if (groupAtTerminals && !p.gps && row.trip_id !== selectedId) {
+                const phase = lastReport(row).phase;
+                if (phase === 'not_departed' || phase === 'finished') {
+                    const key = `${p.code}|${phase}`;
+                    if (!groups.has(key)) groups.set(key, { code: p.code, phase, rows: [] });
+                    groups.get(key).rows.push(row);
+                    return;
+                }
+            }
             let latlng = null;
             if (p.gps) latlng = [p.gps.lat, p.gps.lng];
             else {
@@ -260,6 +272,34 @@ export function createCorridorMap(el, { onSelectBus = null, onSelectStop = null 
             );
             if (onSelectBus) marker.on('click', () => onSelectBus(row.trip_id));
             busMarkers.set(row.trip_id, { marker, latlng });
+        });
+
+        groups.forEach((g) => {
+            const c = coordsFor(g.code);
+            if (!c) return;
+            const latlng = [c.lat, c.lng];
+            const key = latlng.join(',');
+            const idx = stacks.get(key) || 0;
+            stacks.set(key, idx + 1);
+            const n = g.rows.length;
+            const text = g.phase === 'finished' ? `${n} arrived` : `${n} waiting`;
+            const html = `
+                <div class="rt-bus is-group${g.phase === 'finished' ? ' is-completed' : ''}" style="transform: translate(12px, calc(-50% + ${idx * 28}px))" role="img" aria-label="${escapeHtml(text)}">
+                    <span class="rt-bus-ico"><i class="bi bi-bus-front-fill"></i></span>${escapeHtml(text)}
+                </div>`;
+            const marker = L.marker(latlng, {
+                icon: L.divIcon({ className: 'rt-bus-holder', html, iconSize: [0, 0], iconAnchor: [0, 0] }),
+                zIndexOffset: 500,
+                keyboard: false,
+            }).addTo(busLayer);
+            const list = g.rows
+                .slice()
+                .sort((a, b) => String(a.scheduled_departure).localeCompare(String(b.scheduled_departure)))
+                .map((r) => g.phase === 'finished'
+                    ? `Bus ${escapeHtml(r.bus_number)}`
+                    : `Bus ${escapeHtml(r.bus_number)} · leaves ${escapeHtml(formatTime(r.scheduled_departure))}`)
+                .join('<br>');
+            marker.bindTooltip(`<strong>${escapeHtml(text)}</strong><br>${list}`, { direction: 'top', offset: [40, -14], opacity: 1 });
         });
     }
 
@@ -320,7 +360,20 @@ export function createCorridorMap(el, { onSelectBus = null, onSelectStop = null 
 }
 
 /** Legend markup shared by public tracker and admin live operations. */
-export function legendHtml({ showSelected = true } = {}) {
+export function legendHtml({ showSelected = true, compact = false } = {}) {
+    if (compact) {
+        return `
+        <div class="rt-legend" data-legend>
+            <button type="button" aria-expanded="true" data-legend-toggle>Legend <i class="bi bi-chevron-down"></i></button>
+            <div class="rt-legend-body">
+                <div class="rt-legend-row"><span class="sw"><span class="sw-line is-brand"></span></span>Your trip</div>
+                <div class="rt-legend-row"><span class="sw"><span class="sw-bus"></span></span>Waiting at a terminal</div>
+                <div class="rt-legend-row"><span class="sw"><span class="sw-bus is-moving"></span></span>On the road</div>
+                <div class="rt-legend-row"><span class="sw"><span class="sw-bus is-delayed"></span></span>Delayed</div>
+                <div class="rt-legend-note">Buses show at the last terminal they were logged at.</div>
+            </div>
+        </div>`;
+    }
     return `
         <div class="rt-legend" data-legend>
             <button type="button" aria-expanded="true" data-legend-toggle>Legend <i class="bi bi-chevron-down"></i></button>

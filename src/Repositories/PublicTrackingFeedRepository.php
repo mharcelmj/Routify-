@@ -24,6 +24,15 @@ final class PublicTrackingFeedRepository
         . ' JOIN public.buses b ON b.id = dd.bus_id'
         . ' WHERE t.id = f.trip_id) AS plate_number';
 
+    /**
+     * Which leg of the bus's round trip this is: 1 = the trip out from its starting terminal,
+     * 2 = the trip back (its last trip of the day). Cancelled legs are not counted.
+     */
+    private const SHIFT_LEG_SQL = '(SELECT 1 + COUNT(*) FROM public.trips me'
+        . ' JOIN public.trips o ON o.daily_dispatch_id = me.daily_dispatch_id AND o.id <> me.id'
+        . " AND o.status <> 'cancelled' AND o.scheduled_departure < me.scheduled_departure"
+        . ' WHERE me.id = f.trip_id) AS shift_leg';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -137,7 +146,7 @@ final class PublicTrackingFeedRepository
     public function findByTripId(string $tripId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT f.*, ' . self::PLATE_NUMBER_SQL . ' FROM public.public_tracking_feed f WHERE f.trip_id = :trip_id LIMIT 1'
+            'SELECT f.*, ' . self::PLATE_NUMBER_SQL . ', ' . self::SHIFT_LEG_SQL . ' FROM public.public_tracking_feed f WHERE f.trip_id = :trip_id LIMIT 1'
         );
         $stmt->execute([':trip_id' => $tripId]);
         $row = $stmt->fetch();
@@ -152,6 +161,7 @@ final class PublicTrackingFeedRepository
             'operating_date' => (string) $row['operating_date'],
             'bus_number' => (string) $row['bus_number'],
             'plate_number' => isset($row['plate_number']) ? (string) $row['plate_number'] : null,
+            'shift_leg' => isset($row['shift_leg']) ? min(2, (int) $row['shift_leg']) : 1,
             'bus_type' => (string) $row['bus_type'],
             'route_code' => (string) $row['route_code'],
             'route_name' => (string) $row['route_name'],
@@ -178,7 +188,7 @@ final class PublicTrackingFeedRepository
     public function findByTripCode(string $tripCode): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT f.*, ' . self::PLATE_NUMBER_SQL
+            'SELECT f.*, ' . self::PLATE_NUMBER_SQL . ', ' . self::SHIFT_LEG_SQL
             . ' FROM public.public_tracking_feed f WHERE LOWER(TRIM(f.trip_code)) = LOWER(TRIM(:trip_code)) LIMIT 1'
         );
         $stmt->execute([':trip_code' => $tripCode]);
@@ -235,7 +245,7 @@ final class PublicTrackingFeedRepository
         $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
-        $plateSql = self::PLATE_NUMBER_SQL;
+        $plateSql = self::PLATE_NUMBER_SQL . ', ' . self::SHIFT_LEG_SQL;
         $sql = <<<SQL
             SELECT f.*, {$plateSql}
             FROM public.public_tracking_feed f
@@ -338,6 +348,7 @@ final class PublicTrackingFeedRepository
             'operating_date' => (string) $row['operating_date'],
             'bus_number' => (string) $row['bus_number'],
             'plate_number' => isset($row['plate_number']) ? (string) $row['plate_number'] : null,
+            'shift_leg' => isset($row['shift_leg']) ? min(2, (int) $row['shift_leg']) : 1,
             'bus_type' => (string) $row['bus_type'],
             'route_code' => (string) $row['route_code'],
             'route_name' => (string) $row['route_name'],

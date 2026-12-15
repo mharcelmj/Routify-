@@ -26,7 +26,7 @@ import {
 } from './api.js';
 import { subscribeToPublicTrackingFeed } from './realtime.js';
 import { bindLegend, createCorridorMap, legendHtml } from './corridor-map.js';
-import { bindSegmented, emptyState, setSegmented } from './ui.js';
+import { emptyState } from './ui.js';
 import { fareBetween, hasFare, peso } from './fares.js';
 import {
     arrivalEstimate,
@@ -65,7 +65,6 @@ const els = {
     today: document.getElementById('today-label'),
     annSection: document.getElementById('announcements-section'),
     annList: document.getElementById('announcements-list'),
-    dirSeg: document.getElementById('direction-seg'),
     board: document.getElementById('board-select'),
     dest: document.getElementById('dest-select'),
     swap: document.getElementById('btn-swap'),
@@ -93,10 +92,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     drawer = new window.bootstrap.Offcanvas(els.drawerEl);
     els.drawerEl.addEventListener('hidden.bs.offcanvas', () => { state.openTripId = null; });
 
-    document.getElementById('map-legend-slot').innerHTML = legendHtml();
+    document.getElementById('map-legend-slot').innerHTML = legendHtml({ compact: true });
     bindLegend(document.querySelector('.rt-tracker-map'));
     map = createCorridorMap(document.getElementById('route-map'), {
         onSelectBus: (tripId) => openTrip(tripId),
+        groupAtTerminals: true,
     });
 
     bindFinder();
@@ -132,7 +132,6 @@ async function loadRoutes() {
         showToast(formatErrorDetails(err), 'danger');
     }
     restoreSelection();
-    renderDirection();
     renderStopSelects();
 }
 
@@ -193,26 +192,6 @@ function persistSelection() {
 }
 
 function bindFinder() {
-    bindSegmented(els.dirSeg, (code) => {
-        const prev = currentRoute();
-        const next = state.routes.find((r) => r.route_code === code);
-        if (!next || next === prev) return;
-        // Keep the same towns where possible, reversed for the opposite direction.
-        const oldBoard = state.boardCode;
-        const oldDest = state.destCode;
-        state.routeCode = code;
-        const b = stopBy(next, oldDest);
-        const d = stopBy(next, oldBoard);
-        if (b && d && b.sequence_order < d.sequence_order) {
-            state.boardCode = b.code;
-            state.destCode = d.code;
-        } else {
-            state.boardCode = next.stops[0].code;
-            state.destCode = next.stops[next.stops.length - 1].code;
-        }
-        onSelectionChanged(true);
-    });
-
     els.board.addEventListener('change', () => {
         const route = currentRoute();
         state.boardCode = els.board.value;
@@ -254,7 +233,6 @@ function onSelectionChanged(directionChanged) {
     state.selectedTripId = null;
     state.showDeparted = false;
     persistSelection();
-    renderDirection();
     renderStopSelects();
     renderAll({ fitMap: directionChanged, fitTrip: !directionChanged });
 }
@@ -272,18 +250,6 @@ function renderAll({ fitMap = false, fitTrip = false } = {}) {
 function renderUpdated() {
     if (!state.lastUpdated) return;
     els.updated.innerHTML = `<i class="bi bi-arrow-repeat me-1"></i>Updated ${escapeHtml(formatTime(state.lastUpdated.toISOString()))}`;
-}
-
-function renderDirection() {
-    if (state.routes.length === 0) {
-        els.dirSeg.innerHTML = '<button type="button" disabled>No active routes</button>';
-        return;
-    }
-    els.dirSeg.innerHTML = state.routes.map((r) => `
-        <button type="button" data-value="${escapeHtml(r.route_code)}" aria-pressed="false">
-            ${escapeHtml(r.stops[0].name)} <i class="bi bi-arrow-right"></i> ${escapeHtml(r.stops[r.stops.length - 1].name)}
-        </button>`).join('');
-    setSegmented(els.dirSeg, state.routeCode);
 }
 
 function renderStopSelects() {
@@ -339,7 +305,17 @@ function renderResults() {
                 : `There are no trips scheduled from ${board.name} to ${dest.name} for ${formatLongDate(state.operatingDate)}.`,
         })}</div>`;
     } else {
-        els.results.innerHTML = upcoming.map((t) => busCard(t, board, dest)).join('');
+        // Full cards for buses on the road and the next one to leave; later buses as one-line rows.
+        const onRoad = (t) => t.trip_status !== 'cancelled' && busStatus(t).label !== 'Waiting to depart';
+        const next = upcoming.find((t) => t.trip_status !== 'cancelled' && !onRoad(t));
+        const cards = upcoming.filter((t) => onRoad(t) || t === next);
+        const later = upcoming.filter((t) => !cards.includes(t));
+        els.results.innerHTML = cards.map((t) => busCard(t, board, dest, false, t === next)).join('')
+            + (later.length ? `
+                <div class="rt-later">
+                    <div class="rt-later-head">Later today</div>
+                    ${later.map((t) => busRow(t, board, dest)).join('')}
+                </div>` : '');
     }
 
     els.more.innerHTML = gone.length === 0 ? '' : `
@@ -408,7 +384,56 @@ function liveTrack(t, legs) {
         <div class="rt-track-ends"><span>${escapeHtml(snap[0]?.terminal_name || '')}</span><span>${escapeHtml(snap[snap.length - 1]?.terminal_name || '')}</span></div>`;
 }
 
-function busCard(t, board, dest, compact = false) {
+/** One-line row for a bus that leaves later: time, bus, type, arrival, fare. */
+function busRow(t, board, dest) {
+    const atBoard = timeAtStop(t, board.code);
+    const atDest = dest.sequence_order === snapshotOf(t).length ? { ...arrivalEstimate(t) } : timeAtStop(t, dest.code);
+    const fare = fareBetween(board.code, dest.code, t.bus_type);
+    const isCancelled = t.trip_status === 'cancelled';
+    const type = t.bus_type === 'ac' ? 'Aircon' : 'Non-aircon';
+    return `
+        <button type="button" class="rt-bus-row${isCancelled ? ' is-cancelled' : ''}${state.selectedTripId === t.trip_id ? ' is-selected' : ''}" data-trip="${escapeHtml(t.trip_id)}" aria-label="Bus ${escapeHtml(t.bus_number)} leaves ${escapeHtml(board.name)} ${atBoard.time ? escapeHtml(formatTime(atBoard.time)) : ''}. Open trip details">
+            <span class="rt-bus-row-time">${atBoard.time ? escapeHtml(formatTime(atBoard.time)) : '—'}</span>
+            <span class="rt-bus-row-main">
+                <strong>Bus ${escapeHtml(t.bus_number)}</strong>${isCancelled ? ' <span class="rt-badge is-danger">Cancelled</span>' : ''}
+                <span class="rt-bus-row-sub">${escapeHtml(type)}${atDest.time && !isCancelled ? ` · arrives ${escapeHtml(formatTime(atDest.time))}` : ''}</span>
+            </span>
+            ${fare && !isCancelled ? `<span class="rt-fare-chip">${escapeHtml(peso(fare.regular))}</span>` : ''}
+            <i class="bi bi-chevron-right rt-bus-row-go" aria-hidden="true"></i>
+        </button>`;
+}
+
+/** Each bus runs one round trip a day: leg 2 (the trip back) is its last trip. */
+const isLastTrip = (t) => Number(t.shift_leg) === 2;
+const shiftEnded = (t) => isLastTrip(t) && t.trip_status === 'completed';
+function shiftTag(t) {
+    return shiftEnded(t) ? '<span class="rt-shift-tag is-ended"><i class="bi bi-moon-stars"></i>Ended trips for the day</span>' : '';
+}
+
+/** Drawer note on where this trip sits in the bus's one round trip for the day. */
+function shiftNote(t) {
+    if (t.trip_status === 'cancelled') return '';
+    const snap = snapshotOf(t);
+    const start = snap[0]?.terminal_name || '';
+    const end = snap[snap.length - 1]?.terminal_name || '';
+    if (shiftEnded(t)) {
+        return `<div class="rt-callout is-done mb-2"><i class="bi bi-moon-stars"></i><div><strong>Ended trips for the day.</strong><div>Bus ${escapeHtml(t.bus_number)} finished its round trip back at ${escapeHtml(end)} and won't run again today.</div></div></div>`;
+    }
+    return isLastTrip(t)
+        ? `<div class="rt-callout mb-2"><i class="bi bi-arrow-return-left"></i><div><strong>Last trip today.</strong><div>This is the bus's trip back. Its shift ends when it reaches ${escapeHtml(end)}.</div></div></div>`
+        : `<div class="rt-callout mb-2"><i class="bi bi-arrow-left-right"></i><div><strong>1st of 2 trips today.</strong><div>After ${escapeHtml(end)}, this bus makes one trip back to ${escapeHtml(start)}, then ends for the day.</div></div></div>`;
+}
+
+/** "Leaves in 25 min" for the next bus, when it is due within two hours. */
+function leavesIn(iso) {
+    if (!iso) return '';
+    const mins = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
+    if (mins > 120) return '';
+    if (mins <= 0) return 'Boarding now';
+    return `Leaves in ${formatDuration(mins)}`;
+}
+
+function busCard(t, board, dest, compact = false, isNext = false) {
     const plate = t.plate_number || state.plates.get(t.trip_id);
     const st = passengerStatus(t, board.sequence_order);
     const atBoard = timeAtStop(t, board.code);
@@ -417,6 +442,8 @@ function busCard(t, board, dest, compact = false) {
     const legs = legStates(t, [board.sequence_order, dest.sequence_order]);
     const isCancelled = t.trip_status === 'cancelled';
     const fare = fareBetween(board.code, dest.code, t.bus_type);
+    // A bus still at its first terminal: the times row already says when it leaves.
+    const waiting = !isCancelled && busStatus(t).label === 'Waiting to depart';
 
     return `
         <button type="button" class="rt-bus-card${isCancelled ? ' is-cancelled' : ''}${state.selectedTripId === t.trip_id ? ' is-selected' : ''}" data-trip="${escapeHtml(t.trip_id)}" aria-label="Bus ${escapeHtml(t.bus_number)}, ${escapeHtml(st)}. Open trip details">
@@ -426,7 +453,10 @@ function busCard(t, board, dest, compact = false) {
                 ${renderBusTypeBadge(t.bus_type)}
                 ${fare ? `<span class="rt-fare-chip" title="Estimated fare ${escapeHtml(board.name)} to ${escapeHtml(dest.name)}">${escapeHtml(peso(fare.regular))}</span>` : ''}
             </div>
-            ${statusRow(t)}
+            ${shiftTag(t)}
+            ${waiting
+                ? `<div class="rt-next-pill"><i class="bi bi-clock"></i>${isNext ? 'Next bus' : 'Waiting to depart'}${leavesIn(atBoard.time) ? ` · ${escapeHtml(leavesIn(atBoard.time))}` : ''}</div>`
+                : statusRow(t)}
             ${compact ? '' : `
             <div class="rt-bus-times">
                 <div>
@@ -635,7 +665,7 @@ function renderDrawer(trip) {
             ${renderStatusBadge(st, 'public')}
             <span class="rt-code">Trip ${escapeHtml(trip.trip_code)}</span>
         </div>
-        ${cancel}${delays}
+        ${cancel}${shiftNote(trip)}${delays}
         <div class="rt-leg-boxes">
             ${board ? `<div class="rt-leg-box">
                 <div class="lbl">From ${escapeHtml(board.name)}</div>
@@ -680,18 +710,11 @@ function renderFareStrip() {
     const nonAc = board && dest ? fareBetween(board.code, dest.code, 'non_ac') : null;
     if (!ac || !nonAc) { els.fareStrip.hidden = true; return; }
     els.fareStrip.hidden = false;
+    const lo = Math.min(ac.regular, nonAc.regular);
+    const hi = Math.max(ac.regular, nonAc.regular);
     els.fareStrip.innerHTML = `
-        <div class="rt-fare-strip-head">
-            <span><i class="bi bi-cash-coin"></i>Fare${ac.official ? '' : ' <span class="rt-fare-est">(estimate)</span>'}</span>
-            <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#fare-modal">All fares<i class="bi bi-chevron-right ms-1"></i></button>
-        </div>
-        <table class="rt-fare-mini">
-            <thead><tr><th></th><th>Regular</th><th title="Students, PWDs and senior citizens with a valid ID">Student · PWD · Senior</th></tr></thead>
-            <tbody>
-                <tr><th scope="row"><i class="bi bi-snow"></i>Aircon</th><td>${escapeHtml(peso(ac.regular))}</td><td class="is-disc">${escapeHtml(peso(ac.discounted))}</td></tr>
-                <tr><th scope="row">Non-aircon</th><td>${escapeHtml(peso(nonAc.regular))}</td><td class="is-disc">${escapeHtml(peso(nonAc.discounted))}</td></tr>
-            </tbody>
-        </table>`;
+        <span class="rt-fare-line"><i class="bi bi-cash-coin"></i>Fare <strong>${escapeHtml(peso(lo))}${hi !== lo ? `–${escapeHtml(peso(hi))}` : ''}</strong>${ac.official ? '' : ' <span class="rt-fare-est">(estimate)</span>'}</span>
+        <button type="button" class="btn btn-link btn-sm p-0" data-bs-toggle="modal" data-bs-target="#fare-modal" title="Aircon and non-aircon, regular and student · PWD · senior">All fares<i class="bi bi-chevron-right ms-1"></i></button>`;
 }
 
 function drawerFare(trip, board, dest) {
@@ -772,7 +795,7 @@ function handleRealtimeUpdate(payload) {
 
     const idx = state.trips.findIndex((t) => t.trip_id === row.trip_id);
     if (row.operating_date === state.operatingDate) {
-        const merged = { ...row, plate_number: row.plate_number || state.plates.get(row.trip_id) || state.trips[idx]?.plate_number || null };
+        const merged = { ...row, plate_number: row.plate_number || state.plates.get(row.trip_id) || state.trips[idx]?.plate_number || null, shift_leg: row.shift_leg ?? state.trips[idx]?.shift_leg ?? 1 };
         if (idx >= 0) state.trips[idx] = merged;
         else state.trips.push(merged);
     } else if (idx >= 0) {
