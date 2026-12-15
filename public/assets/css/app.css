@@ -1812,3 +1812,17 @@ select.rt-dd-native {
 .rt-other-dir span { flex: 1; }
 .rt-other-dir strong { color: #ea580c; }
 .rt-other-dir:hover { border-color: #ea580c; }
+
+/* Timekeeper: direction tabs and "moved to the other direction" link */
+.rt-tk-dirs > button { gap: .5rem; }
+.rt-tk-dirs .rt-count { background: rgba(15, 27, 45, .08); }
+.rt-tk-dir-here {
+    font-size: .7rem; font-weight: 700; color: #166534; background: #dcfce7;
+    border-radius: 999px; padding: .1rem .45rem;
+}
+.rt-tk-moved {
+    margin-top: .6rem; display: inline-flex; align-items: center; gap: .4rem;
+    border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534;
+    border-radius: 999px; padding: .3rem .75rem; font-size: .8125rem;
+}
+.rt-tk-moved:hover { border-color: #16a34a; }
