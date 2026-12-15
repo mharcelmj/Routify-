@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Routify">
+  <title>Routify</title>
+  <defs>
+    <linearGradient id="rt-tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#86A2C2"/>
+      <stop offset="1" stop-color="#6D8BAE"/>
+    </linearGradient>
+    <linearGradient id="rt-road" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#A9D2C8"/>
+      <stop offset="1" stop-color="#C9E4DD"/>
+    </linearGradient>
+    <linearGradient id="rt-pin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F68A3C"/>
+      <stop offset="1" stop-color="#F37321"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#rt-tile)"/>
+  <!-- The R: rounded stem, bowl and leg -->
+  <path fill="#FFF7E2" fill-rule="evenodd" d="M108 200 C108 171 131 148 160 148 H298 C354 148 400 190 400 240 C400 274 382 300 354 314 L406 428 C410 438 404 448 393 448 H349 C341 448 335 444 331 437 L268 332 H202 V338 C202 347 195 354 186 354 H124 C115 354 108 347 108 338 Z M202 214 V284 H278 C298 284 312 268 312 249 C312 230 298 214 278 214 Z"/>
+  <!-- The road, sweeping from the bottom left up to the pin -->
+  <path fill="url(#rt-road)" stroke="#FFF7E2" stroke-width="9" stroke-linejoin="round" d="M80 440 C112 356 196 282 362 218 L370 232 C284 274 240 342 226 440 C224 450 218 454 208 454 H94 C82 454 76 450 80 440 Z"/>
+  <path fill="none" stroke="#6F8DAF" stroke-width="7" stroke-linecap="round" stroke-dasharray="20 17" d="M152 448 C168 372 238 300 360 228"/>
+  <!-- Map pin -->
+  <path fill="url(#rt-pin)" d="M368 58 C334 58 306 86 306 120 C306 166 368 226 368 226 S430 166 430 120 C430 86 402 58 368 58 Z"/>
+  <circle cx="368" cy="120" r="23" fill="#7C99BA"/>
+</svg>
