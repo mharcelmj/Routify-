@@ -155,7 +155,6 @@ final class TripService
             $reliefDriverIds = array_values(array_unique($payload['relief_driver_ids']));
             $this->assertValidDrivers($primaryDriverId, $reliefDriverIds);
 
-            $this->assertNotBeforeFirstDeparture($payload['scheduled_departure']);
             // One round trip per bus per day
             $this->assertShiftAllows($dispatch, $route, $payload['scheduled_departure']);
 
@@ -268,7 +267,6 @@ final class TripService
         }
 
         $busId = (string) $existing['bus']['id'];
-        $this->assertNotBeforeFirstDeparture($payload['scheduled_departure']);
         $this->assertOriginSpacing($route, $payload['scheduled_departure'], $id);
         $this->assertNoBusConflict($busId, $payload['scheduled_departure'], $expectedArrival, $id);
 
@@ -605,22 +603,6 @@ final class TripService
                     $operatingDate
                 ),
                 ['fields' => ['scheduled_departure' => ["Departure date must fall on operating_date {$operatingDate}."]]]
-            );
-        }
-    }
-
-    /** No bus leaves its first terminal before this time (local). */
-    public const EARLIEST_DEPARTURE = '08:00';
-
-    private function assertNotBeforeFirstDeparture(string $scheduledDeparture): void
-    {
-        $tz = new DateTimeZone(date_default_timezone_get() ?: 'Asia/Manila');
-        $local = (new DateTimeImmutable($scheduledDeparture))->setTimezone($tz);
-        if ($local->format('H:i') < self::EARLIEST_DEPARTURE) {
-            $first = new DateTimeImmutable($local->format('Y-m-d') . ' ' . self::EARLIEST_DEPARTURE, $tz);
-            throw HttpException::unprocessable(
-                sprintf('Buses leave from %s at the earliest.', $first->format('g:i A')),
-                ['fields' => ['scheduled_departure' => [sprintf('Pick %s or later.', $first->format('g:i A'))]]]
             );
         }
     }
