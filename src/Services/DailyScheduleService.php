@@ -23,9 +23,10 @@ use Throwable;
 /**
  * Keeps the operating day filled with a realistic timetable, automatically.
  *
- * - Once per day (the first time anyone uses the site that day) every active route gets
- *   trips leaving its origin every hour from 05:00 to 17:00, each with a bus and a driver
- *   that are free at that time. Trips an admin scheduled by hand are left alone, and
+ * - Once per day (the first time anyone uses the site that day) the day is planned as
+ *   round trips: each bus and its driver make one trip out from 05:00 on and one trip back,
+ *   which leaves the far end 1 h 30 min after the bus is due there. Departures from the same
+ *   terminal are at least an hour apart. Trips an admin scheduled by hand are left alone, and
  *   their buses/drivers are not double-booked.
  * - Throughout the day, checkpoint arrivals/departures are logged as their planned times
  *   pass, so buses move along the corridor in step with the clock. Anything a real
@@ -42,8 +43,8 @@ final class DailyScheduleService
 
     private const FIRST_DEPARTURE = '05:00';
     private const LAST_DEPARTURE = '17:00';
-    private const INTERVAL_MINUTES = 60;
-    private const TURNAROUND_MINUTES = 30;
+    /** Latest time a planned trip back may leave; fresh buses that could not make it back by then stay put. */
+    private const LAST_RETURN = '19:00';
     private const STOP_DWELL_MINUTES = 6;
     private const TICK_SECONDS = 60;
     private const MINUTES_PER_KM = 1.5;
@@ -81,7 +82,8 @@ final class DailyScheduleService
         private readonly TripService $tripService,
         private readonly DelayReportService $delayService,
         private readonly TrackingSubject $trackingSubject,
-        private readonly ActivityLogRepository $activityLogs
+        private readonly ActivityLogRepository $activityLogs,
+        private readonly ShiftService $shifts
     ) {
     }
 
@@ -253,125 +255,218 @@ final class DailyScheduleService
     }
 
     /**
-     * Fills every route's hourly slots in time order. A bus starts its next trip from the
-     * terminal where its previous trip ended, after a turnaround break, so a bus that just
-     * arrived in Mati leaves from Mati next.
+     * Plans the day as round trips and saves it. Each bus makes one round trip: it leaves
+     * one end, and its trip back leaves the far end TURNAROUND_MINUTES after it is due
+     * there, with the same driver. Fresh buses fill the hours before the first buses come
+     * back; departures from the same terminal stay at least an hour apart.
      *
      * @param list<string> $routeIds
-     * @return bool true when every slot was handled (false: ran out of time, continue next request)
+     * @return bool true when every planned trip was handled (false: ran out of time, continue next request)
      */
     private function scheduleDay(AuthContext $actor, string $date, array $routeIds): bool
     {
-        $tz = $this->tz();
-        $slots = [];
-        foreach ($routeIds as $routeId) {
-            $route = $this->route($routeId);
-            if ($route === null || count($route['stops']) < 2) {
-                continue;
-            }
-            $total = array_sum($route['minutes']) + self::STOP_DWELL_MINUTES * max(0, count($route['stops']) - 2);
-            $slot = new DateTimeImmutable("{$date} " . self::FIRST_DEPARTURE, $tz);
-            $last = new DateTimeImmutable("{$date} " . self::LAST_DEPARTURE, $tz);
-            for (; $slot <= $last; $slot = $slot->add(new DateInterval('PT' . self::INTERVAL_MINUTES . 'M'))) {
-                $slots[] = [
-                    'route_id' => $routeId,
-                    'from' => (string) $route['stops'][0]['terminal_id'],
-                    'to' => (string) $route['stops'][count($route['stops']) - 1]['terminal_id'],
-                    'start' => $slot,
-                    'end' => $slot->add(new DateInterval("PT{$total}M")),
-                ];
-            }
-        }
-        usort($slots, static fn(array $a, array $b): int => [$a['start'], $a['route_id']] <=> [$b['start'], $b['route_id']]);
-
-        $pairs = $this->busDriverPairs($date);
-        if ($pairs === []) {
+        $plan = $this->planDay($date, $routeIds);
+        if ($plan === [] && $this->lastSlotError === null) {
             $this->lastSlotError = 'Every active bus already has a dispatch on this date, or no active driver is free.';
         }
-        $busy = $this->tripsOnDate($date);
-        // Where each bus will be next, and from when (null = not used yet today).
-        $state = [];
-        foreach ($pairs as $p) {
-            $state[$p['bus_id']] = null;
-        }
-        $gap = new DateInterval('PT' . self::TURNAROUND_MINUTES . 'M');
-
-        foreach ($slots as $slot) {
+        $made = [];
+        foreach ($plan as $leg) {
             if ($this->outOfTime()) {
                 return false;
             }
-            // Another trip already leaves this terminal within the hour (earlier run, or an admin).
-            if ($this->trips->findOriginDepartureConflict($slot['from'], $slot['start']->format(DATE_ATOM), TripService::MIN_DEPARTURE_GAP_MINUTES) !== null) {
-                // Already scheduled (earlier request, or by an admin): remember where that bus ends up.
-                $this->noteExistingTrip($state, $slot);
+            $key = $leg['pair']['bus_id'] . '|' . $leg['route_id'];
+            if ($this->regularTripExists($leg['pair']['bus_id'], $leg['route_id'], $date)) {
+                $made[$key] = true;
                 continue;
             }
-            $chosen = null;
-            // Prefer a bus already waiting at this terminal, then a bus not used yet today.
-            foreach ([true, false] as $wantWaiting) {
-                foreach ($pairs as $pair) {
-                    $at = $state[$pair['bus_id']];
-                    $ok = $wantWaiting
-                        ? ($at !== null && $at['terminal'] === $slot['from'] && $at['free'] <= $slot['start'])
-                        : $at === null;
-                    if ($ok && $this->pickFreePair([$pair], $busy, $slot['start'], $slot['end']) !== null) {
-                        $chosen = $pair;
-                        break 2;
-                    }
-                }
-            }
-            if ($chosen === null) {
+            // The trip back only exists if the trip out does.
+            if ($leg['leg'] === 2 && !isset($made[$leg['pair']['bus_id'] . '|' . $leg['out_route_id']])) {
                 continue;
             }
             try {
-                Database::transaction(function () use ($actor, $date, $slot, $chosen): void {
-                    $dispatchId = $this->dispatchFor($actor, $chosen, $date);
+                Database::transaction(function () use ($actor, $date, $leg): void {
+                    $dispatchId = $this->dispatchFor($actor, $leg['pair'], $date);
                     $this->tripService->create($actor, [
                         'daily_dispatch_id' => $dispatchId,
                         'bus_id' => null,
                         'operating_date' => null,
-                        'route_id' => $slot['route_id'],
+                        'route_id' => $leg['route_id'],
                         'trip_code' => null,
-                        'scheduled_departure' => $slot['start']->format(DATE_ATOM),
-                        'expected_arrival' => $slot['end']->format(DATE_ATOM),
-                        'primary_driver_id' => $chosen['driver_id'],
+                        'scheduled_departure' => $leg['start']->format(DATE_ATOM),
+                        'expected_arrival' => $leg['end']->format(DATE_ATOM),
+                        'primary_driver_id' => $leg['pair']['driver_id'],
                         'relief_driver_ids' => [],
                     ], null);
                 });
-                $busy[] = ['bus_id' => $chosen['bus_id'], 'driver_id' => $chosen['driver_id'], 'start' => $slot['start'], 'end' => $slot['end']];
-                $state[$chosen['bus_id']] = ['terminal' => $slot['to'], 'free' => $slot['end']->add($gap)];
+                $made[$key] = true;
             } catch (Throwable $e) {
                 if ($this->db->inTransaction()) {
                     $this->db->rollBack();
                 }
                 $this->lastSlotError = 'Last error: ' . $e->getMessage();
-                error_log('[daily-schedule] slot ' . $slot['start']->format('H:i') . ': ' . $e->getMessage());
+                error_log('[daily-schedule] ' . $leg['start']->format('H:i') . ': ' . $e->getMessage());
             }
         }
 
         return true;
     }
 
-    /** Records where the bus of an already-scheduled slot will be afterwards (for resumed runs). */
-    private function noteExistingTrip(array &$state, array $slot): void
+    /**
+     * Works out the day's departures in time order (same result on every run of the day).
+     *
+     * At each terminal the next departure is either a bus that came in from the other end
+     * and has had its turnaround, or a fresh bus starting its day. A fresh bus only leaves
+     * if it does not hold up a bus that is due back, and only if it can still make its own
+     * trip back by LAST_RETURN.
+     *
+     * @param list<string> $routeIds
+     * @return list<array{route_id: string, out_route_id: ?string, leg: int, start: DateTimeImmutable, end: DateTimeImmutable, pair: array{bus_id: string, driver_id: string}}>
+     */
+    private function planDay(string $date, array $routeIds): array
     {
-        $stmt = $this->db->prepare(
-            "SELECT d.bus_id FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
-             WHERE t.route_id = :r AND t.status <> 'cancelled'
-               AND t.scheduled_departure BETWEEN CAST(:a AS TIMESTAMPTZ) AND CAST(:b AS TIMESTAMPTZ) LIMIT 1"
-        );
-        $stmt->execute([
-            ':r' => $slot['route_id'],
-            ':a' => $slot['start']->sub(new DateInterval('PT59M'))->format(DATE_ATOM),
-            ':b' => $slot['start']->add(new DateInterval('PT59M'))->format(DATE_ATOM),
-        ]);
-        $busId = $stmt->fetchColumn();
-        if (is_string($busId) && array_key_exists($busId, $state)) {
-            $state[$busId] = [
-                'terminal' => $slot['to'],
-                'free' => $slot['end']->add(new DateInterval('PT' . self::TURNAROUND_MINUTES . 'M')),
+        $tz = $this->tz();
+        $hour = new DateInterval('PT' . TripService::MIN_DEPARTURE_GAP_MINUTES . 'M');
+        $turnaround = new DateInterval('PT' . ShiftService::TURNAROUND_MINUTES . 'M');
+        $first = new DateTimeImmutable("{$date} " . self::FIRST_DEPARTURE, $tz);
+        $lastFresh = new DateTimeImmutable("{$date} " . self::LAST_DEPARTURE, $tz);
+        $lastReturn = new DateTimeImmutable("{$date} " . self::LAST_RETURN, $tz);
+
+        $routes = [];
+        foreach ($routeIds as $routeId) {
+            $route = $this->route($routeId);
+            if ($route === null || count($route['stops']) < 2) {
+                continue;
+            }
+            $routes[$routeId] = [
+                'origin' => (string) $route['stops'][0]['terminal_id'],
+                'dest' => (string) $route['stops'][count($route['stops']) - 1]['terminal_id'],
+                'minutes' => array_sum($route['minutes']) + self::STOP_DWELL_MINUTES * max(0, count($route['stops']) - 2),
             ];
         }
+        foreach ($routes as $id => $r) {
+            $routes[$id]['reverse'] = null;
+            foreach ($routes as $otherId => $o) {
+                if ($o['origin'] === $r['dest'] && $o['dest'] === $r['origin']) {
+                    $routes[$id]['reverse'] = $otherId;
+                }
+            }
+        }
+
+        $fresh = $this->busDriverPairs($date);
+        $blocked = $this->adminDepartures($date);
+        $nextFree = [];
+        $waiting = [];
+        foreach ($routes as $id => $r) {
+            $nextFree[$r['origin']] = $first;
+            $waiting[$id] = [];
+        }
+
+        // Pushes a time past departures an admin scheduled by hand (an hour either side).
+        $clear = function (string $origin, DateTimeImmutable $t) use ($blocked, $hour): DateTimeImmutable {
+            for ($guard = 0; $guard < 50; $guard++) {
+                $moved = false;
+                foreach ($blocked[$origin] ?? [] as $b) {
+                    if (abs($t->getTimestamp() - $b->getTimestamp()) < TripService::MIN_DEPARTURE_GAP_MINUTES * 60) {
+                        $t = $b->add($hour);
+                        $moved = true;
+                    }
+                }
+                if (!$moved) {
+                    break;
+                }
+            }
+            return $t;
+        };
+
+        $plan = [];
+        for ($guard = 0; $guard < 1000; $guard++) {
+            $best = null;
+            foreach ($routes as $id => $r) {
+                $earliest = $clear($r['origin'], max($nextFree[$r['origin']], $first));
+                $back = $waiting[$id][0] ?? null;
+                $candidate = null;
+                if ($back !== null && $back['ready'] <= $earliest) {
+                    $candidate = ['t' => $earliest, 'kind' => 'back'];
+                } elseif (
+                    $fresh !== []
+                    && $earliest <= $lastFresh
+                    && ($back === null || $earliest->add($hour) <= $back['ready'])
+                    && ($r['reverse'] === null || $earliest->add(new DateInterval("PT{$r['minutes']}M"))->add($turnaround) <= $lastReturn)
+                ) {
+                    $candidate = ['t' => $earliest, 'kind' => 'fresh'];
+                } elseif ($back !== null) {
+                    $candidate = ['t' => $clear($r['origin'], $back['ready']), 'kind' => 'back'];
+                }
+                if ($candidate !== null && ($best === null || $candidate['t'] < $best['t'])) {
+                    $best = $candidate + ['route' => $id];
+                }
+            }
+            if ($best === null) {
+                break;
+            }
+            $id = $best['route'];
+            $r = $routes[$id];
+            if ($best['t']->format('Y-m-d') !== $date) {
+                if ($best['kind'] === 'back') {
+                    array_shift($waiting[$id]); // too late for a trip back today
+                    continue;
+                }
+                break;
+            }
+            $outRoute = null;
+            if ($best['kind'] === 'back') {
+                $item = array_shift($waiting[$id]);
+                $pair = $item['pair'];
+                $outRoute = $item['out_route'];
+            } else {
+                $pair = array_shift($fresh);
+            }
+            $end = $best['t']->add(new DateInterval("PT{$r['minutes']}M"));
+            $plan[] = [
+                'route_id' => $id,
+                'out_route_id' => $outRoute,
+                'leg' => $best['kind'] === 'back' ? 2 : 1,
+                'start' => $best['t'],
+                'end' => $end,
+                'pair' => $pair,
+            ];
+            $nextFree[$r['origin']] = $best['t']->add($hour);
+            if ($best['kind'] === 'fresh' && $r['reverse'] !== null) {
+                $waiting[$r['reverse']][] = ['ready' => $end->add($turnaround), 'pair' => $pair, 'out_route' => $id];
+                usort($waiting[$r['reverse']], static fn(array $a, array $b): int => $a['ready'] <=> $b['ready']);
+            }
+        }
+
+        return $plan;
+    }
+
+    private function regularTripExists(string $busId, string $routeId, string $date): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT 1 FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+             WHERE d.bus_id = :b AND d.operating_date = :d AND d.remarks LIKE :m AND t.route_id = :r AND t.status <> 'cancelled' LIMIT 1"
+        );
+        $stmt->execute([':b' => $busId, ':d' => $date, ':m' => self::REMARKS . '%', ':r' => $routeId]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    /** @return array<string, list<DateTimeImmutable>> origin terminal_id => departures an admin scheduled by hand */
+    private function adminDepartures(string $date): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT rt.terminal_id, t.scheduled_departure
+             FROM public.trips t
+             JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+             JOIN public.route_terminals rt ON rt.route_id = t.route_id AND rt.sequence_order = 1
+             WHERE d.operating_date = :d AND t.status <> 'cancelled' AND (d.remarks IS NULL OR d.remarks NOT LIKE :m)"
+        );
+        $stmt->execute([':d' => $date, ':m' => self::REMARKS . '%']);
+        $tz = $this->tz();
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $out[(string) $row['terminal_id']][] = new DateTimeImmutable((string) $row['scheduled_departure'], $tz);
+        }
+        return $out;
     }
 
     /* ------------------------------------------------------------------
@@ -560,6 +655,11 @@ final class DailyScheduleService
             oldValues: ['trip_status' => $trip['status']],
             newValues: ['trip_status' => $status]
         ));
+
+        // Trip out finished: the same bus and driver are set up for the trip back.
+        if ($status === 'completed') {
+            $this->shifts->afterTripCompleted($actor, (string) $trip['id']);
+        }
 
         if ($reportDelayAt !== null && $status !== 'completed') {
             $this->delayService->reportDelay($actor, (string) $trip['id'], $reportDelayAt, $delayMinutes, $delayReason, null);
@@ -766,51 +866,6 @@ final class DailyScheduleService
         }
 
         return $pairs;
-    }
-
-    private function pickFreePair(array $pairs, array $busy, DateTimeImmutable $start, DateTimeImmutable $end): ?array
-    {
-        $gap = new DateInterval('PT' . self::TURNAROUND_MINUTES . 'M');
-        foreach ($pairs as $pair) {
-            $free = true;
-            foreach ($busy as $t) {
-                $same = $t['bus_id'] === $pair['bus_id'] || ($t['driver_id'] !== null && $t['driver_id'] === $pair['driver_id']);
-                if ($same && $start < $t['end']->add($gap) && $t['start'] < $end->add($gap)) {
-                    $free = false;
-                    break;
-                }
-            }
-            if ($free) {
-                return $pair;
-            }
-        }
-        return null;
-    }
-
-    private function tripsOnDate(string $date): array
-    {
-        $stmt = $this->db->prepare(
-            "SELECT d.bus_id, tp.driver_id, t.scheduled_departure, t.expected_arrival
-             FROM public.trips t
-             JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
-             LEFT JOIN public.trip_personnel tp ON tp.trip_id = t.id AND tp.assignment_role = 'primary_driver'
-             WHERE d.operating_date = :d AND t.status <> 'cancelled'"
-        );
-        $stmt->execute([':d' => $date]);
-        $tz = $this->tz();
-        $rows = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
-            $start = new DateTimeImmutable((string) $r['scheduled_departure'], $tz);
-            $rows[] = [
-                'bus_id' => (string) $r['bus_id'],
-                'driver_id' => $r['driver_id'] !== null ? (string) $r['driver_id'] : null,
-                'start' => $start,
-                'end' => $r['expected_arrival'] !== null
-                    ? new DateTimeImmutable((string) $r['expected_arrival'], $tz)
-                    : $start->add(new DateInterval('PT5H')),
-            ];
-        }
-        return $rows;
     }
 
     private function dispatchFor(AuthContext $actor, array $pair, string $date): string

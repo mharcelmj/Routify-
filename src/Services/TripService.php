@@ -23,7 +23,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 
 /**
- * Business logic for Trip Scheduling, Multi-Trip Bus Operating Days, Driver Assignment,
+ * Business logic for Trip Scheduling, Round-Trip Bus Shifts (one round trip per bus per day), Driver Assignment,
  * Schedule Overlap Prevention, Trip Cancellation, and Public Tracking Feed Synchronization.
  */
 final class TripService
@@ -154,6 +154,9 @@ final class TripService
 
             $reliefDriverIds = array_values(array_unique($payload['relief_driver_ids']));
             $this->assertValidDrivers($primaryDriverId, $reliefDriverIds);
+
+            // One round trip per bus per day
+            $this->assertShiftAllows($dispatch, $route, $payload['scheduled_departure']);
 
             // Overlap checks (bus + drivers)
             $this->assertOriginSpacing($route, $payload['scheduled_departure'], null);
@@ -419,6 +422,16 @@ final class TripService
                 );
             }
 
+            // Without the trip out the bus never reaches the far end: drop its planned trip back.
+            foreach ($this->trips->listByDispatchId((string) $existing['daily_dispatch_id']) as $leg) {
+                if ($leg['id'] !== $id
+                    && $leg['status'] === 'scheduled'
+                    && strtotime((string) $leg['scheduled_departure']) > strtotime((string) $existing['scheduled_departure'])
+                    && $leg['route']['origin_terminal']['id'] === $existing['route']['destination_terminal']['id']) {
+                    $this->cancel($actor, (string) $leg['id'], sprintf('Trip out %s was cancelled (%s).', $existing['trip_code'], $reason), $ipAddress);
+                }
+            }
+
             return $this->getById($id);
         });
     }
@@ -590,6 +603,56 @@ final class TripService
                     $operatingDate
                 ),
                 ['fields' => ['scheduled_departure' => ["Departure date must fall on operating_date {$operatingDate}."]]]
+            );
+        }
+    }
+
+    /** A bus's day is one round trip: the trip out and the trip back. */
+    public const TRIPS_PER_SHIFT = 2;
+
+    /**
+     * A bus makes one round trip a day: its second trip must be the trip back (leaving from
+     * where the first one ends, after it), and after that its shift is over.
+     */
+    private function assertShiftAllows(array $dispatch, array $route, string $scheduledDeparture): void
+    {
+        $legs = array_values(array_filter(
+            $this->trips->listByDispatchId((string) $dispatch['id']),
+            static fn(array $t): bool => $t['status'] !== 'cancelled'
+        ));
+        if ($legs === []) {
+            return;
+        }
+        $bus = (string) ($dispatch['bus']['bus_number'] ?? '');
+        if (count($legs) >= self::TRIPS_PER_SHIFT) {
+            throw HttpException::conflict(
+                sprintf('Bus %s already has its round trip today (%s and %s). Its shift ends after the trip back.', $bus, $legs[0]['trip_code'], $legs[1]['trip_code']),
+                ['fields' => ['bus_id' => ['This bus already has its round trip today.']]]
+            );
+        }
+        $first = $legs[0];
+        $origin = (string) ($route['stops'][0]['terminal_id'] ?? '');
+        $destination = (string) ($route['stops'][count($route['stops']) - 1]['terminal_id'] ?? '');
+        $isTripBack = $origin === $first['route']['destination_terminal']['id']
+            && $destination === $first['route']['origin_terminal']['id'];
+        if (!$isTripBack) {
+            throw HttpException::conflict(
+                sprintf(
+                    'Bus %s already goes %s → %s today (%s). Its only other trip today is the trip back, %s → %s.',
+                    $bus,
+                    $first['route']['origin_terminal']['name'],
+                    $first['route']['destination_terminal']['name'],
+                    $first['trip_code'],
+                    $first['route']['destination_terminal']['name'],
+                    $first['route']['origin_terminal']['name']
+                ),
+                ['fields' => ['route_id' => ['This bus can only make the trip back today.']]]
+            );
+        }
+        if (strtotime($scheduledDeparture) <= strtotime((string) $first['scheduled_departure'])) {
+            throw HttpException::conflict(
+                sprintf('The trip back of bus %s must leave after its trip out (%s).', $bus, $first['trip_code']),
+                ['fields' => ['scheduled_departure' => ['Must be after the bus\'s trip out.']]]
             );
         }
     }

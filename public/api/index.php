@@ -65,6 +65,7 @@ use App\Services\EtaCalculator;
 use App\Services\PublicTrackingService;
 use App\Services\ReportService;
 use App\Services\RouteService;
+use App\Services\ShiftService;
 use App\Services\TerminalService;
 use App\Services\TimekeeperService;
 use App\Services\TrackingService;
@@ -170,6 +171,15 @@ $get = static function (string $key) use (&$services): object {
         $services['activity_logs'],
         $services['tracking_subject']
     );
+    $services['shift_service'] ??= new ShiftService(
+        $pdo,
+        $services['trip_repo'],
+        $services['route_repo'],
+        $services['trip_service'],
+        $services['public_feed_repo'],
+        $services['eta_calculator'],
+        $services['activity_logs']
+    );
     $services['tracking_service'] ??= new TrackingService(
         $services['trip_repo'],
         $services['route_repo'],
@@ -177,7 +187,8 @@ $get = static function (string $key) use (&$services): object {
         $services['tracking_update_repo'],
         $services['delay_repo'],
         $services['public_feed_repo'],
-        $services['tracking_subject']
+        $services['tracking_subject'],
+        $services['shift_service']
     );
     $services['correction_service'] ??= new CorrectionService(
         $services['correction_repo'],
@@ -219,7 +230,8 @@ $get = static function (string $key) use (&$services): object {
         $services['trip_service'],
         $services['delay_service'],
         $services['tracking_subject'],
-        $services['activity_logs']
+        $services['activity_logs'],
+        $services['shift_service']
     );
 
     $services['auth_controller'] ??= new AuthController($services['auth_service']);
