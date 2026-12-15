@@ -4,7 +4,7 @@
  * active rows at the start of the day; changes to a single day's trips last only that day.
  */
 
-import { apiRequest, escapeHtml, formatErrorDetails, showToast } from './api.js';
+import { apiRequest, escapeHtml, formatErrorDetails, showToast, todayLocalDate } from './api.js';
 import { confirmDialog, createTable, withBusy } from './ui.js';
 import { routeArrow, routeArrowText, setCount } from './admin-shared.js';
 
@@ -71,6 +71,66 @@ export function createTimetableModule(ctx) {
         },
     });
     document.getElementById('btn-new-slot').addEventListener('click', () => openSlotModal(null));
+    document.getElementById('btn-rebuild-tt').addEventListener('click', () => rebuild());
+    document.getElementById('btn-new-day').addEventListener('click', () => openNewDayModal());
+
+    async function rebuild() {
+        const ok = await confirmDialog({
+            title: 'Rebuild the default timetable?',
+            bodyHtml: `<p class="mb-2">The timetable is replaced with up to <strong>10 active buses</strong>, each with its own active driver: <strong>5 start in Davao and 5 in Mati</strong>, leaving an hour apart from 3:00 AM. Each bus makes one round trip and its trip back leaves by 7:00 PM.</p>
+                <p class="mb-0 rt-small rt-muted">Today's trips are not changed. Use <strong>Start a new day</strong> on Trips by day to run today from the new timetable.</p>`,
+            confirmLabel: 'Rebuild timetable',
+        });
+        if (!ok) return;
+        try {
+            const res = (await apiRequest('/admin/timetable/rebuild', { method: 'POST', body: {} })).data || {};
+            const starts = Object.entries(res.starts || {}).map(([t, l]) => `${t}: ${l.length}`).join(', ');
+            showToast(`Timetable rebuilt: ${res.departures} departures (${starts || 'none'}).`);
+            if (res.problem) showToast(res.problem, 'warning');
+            await load({ silent: true });
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+        }
+    }
+
+    function openNewDayModal() {
+        const body = ctx.openModal('Start a new day', `
+            <form novalidate>
+                <p>All of today's trips and their check-ins are removed, and today is made again from the <strong>default timetable</strong>. Every bus is back at its starting terminal, and the timekeepers can send it off again. Use this to run through a day in a demo.</p>
+                <div class="rt-choices mb-3">
+                    <div class="rt-choice">
+                        <input type="radio" name="mode" id="nd-now" value="now" checked>
+                        <label for="nd-now"><i class="bi bi-lightning-charge"></i><span>Start now<span class="d-block rt-xs rt-muted fw-normal">The whole day moves so the first buses leave in a few minutes. Trips that would run past midnight are left out.</span></span></label>
+                    </div>
+                    <div class="rt-choice">
+                        <input type="radio" name="mode" id="nd-times" value="times">
+                        <label for="nd-times"><i class="bi bi-clock"></i><span>Timetable times<span class="d-block rt-xs rt-muted fw-normal">Trips keep their usual times (first buses at 3:00 AM).</span></span></label>
+                    </div>
+                </div>
+                <div class="rt-callout is-warning"><i class="bi bi-exclamation-triangle"></i><div>This can't be undone. Trips with corrections can't be removed; they are cancelled instead.</div></div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-brand"><i class="bi bi-sunrise"></i>Start a new day</button>
+                </div>
+            </form>`, { subtitle: 'Resets today for every bus' });
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const startNow = new FormData(e.target).get('mode') === 'now';
+            await withBusy(e.submitter, async () => {
+                try {
+                    const res = (await apiRequest('/admin/timetable/new-day', { method: 'POST', body: { start_now: startNow } })).data || {};
+                    ctx.closeModal();
+                    const dateInput = document.getElementById('ops-date');
+                    if (dateInput) dateInput.value = todayLocalDate();
+                    showToast(`New day started: ${res.created} trips ready${res.skipped ? ` (${res.skipped} left out: past midnight)` : ''}.`);
+                    await ctx.reloadSection();
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
 
     /** A bus's later departure in the timetable is its trip back. */
     function isTripBack(slot) {

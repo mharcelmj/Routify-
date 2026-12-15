@@ -40,6 +40,18 @@ final class TimetableService
         return $this->slots->listAll();
     }
 
+    /** Replaces the timetable with the buses available now (5 per starting terminal, an hour apart). */
+    public function rebuild(AuthContext $actor): array
+    {
+        return $this->schedule->rebuildTimetable($actor) + ['slots' => $this->slots->listAll()];
+    }
+
+    /** Starts today over from the timetable (demo): every bus back at its starting terminal. */
+    public function startNewDay(AuthContext $actor, bool $startNow): array
+    {
+        return $this->schedule->startNewDay($actor, $startNow);
+    }
+
     /** @param array{route_id: string, departure_time: string, bus_id: string, driver_id: string, is_active: bool} $data */
     public function create(AuthContext $actor, array $data, ?string $ip): array
     {
