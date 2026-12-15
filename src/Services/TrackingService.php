@@ -31,6 +31,9 @@ final class TrackingService
 
     /** Allowed forward clock skew (5 minutes) for event_time submissions. */
     private const MAX_FUTURE_SKEW_SECONDS = 300;
+
+    /** A bus may be logged leaving its first terminal at most this many minutes before its scheduled time. */
+    public const EARLY_DEPARTURE_MINUTES = 15;
     /** How long after logging a timekeeper may still undo their own event. */
     public const UNDO_WINDOW_MINUTES = 30;
 
@@ -284,6 +287,24 @@ final class TrackingService
             throw HttpException::unprocessable('Event timestamp cannot be in the future.', [
                 'fields' => ['event_time' => ['event_time cannot be more than 5 minutes in the future.']],
             ]);
+        }
+
+        // Origin departure: not more than EARLY_DEPARTURE_MINUTES before the scheduled time, so a bus
+        // cannot leave in another trip's slot (departures from a terminal are 1 hour apart).
+        // Leaving late is allowed; the delay shows from actual vs scheduled departure.
+        if ($isOrigin && $eventType === 'departure') {
+            $scheduledDt = new DateTimeImmutable((string) $trip['scheduled_departure'], $tz);
+            $earliest = $scheduledDt->modify(sprintf('-%d minutes', self::EARLY_DEPARTURE_MINUTES));
+            if ($eventDt < $earliest) {
+                throw HttpException::conflict(sprintf(
+                    'Trip %s is scheduled to leave %s at %s. Its departure can be logged from %s (%d minutes before), not earlier.',
+                    $trip['trip_code'],
+                    $stopInfo['terminal_name'],
+                    $scheduledDt->setTimezone($tz)->format('g:i A'),
+                    $earliest->setTimezone($tz)->format('g:i A'),
+                    self::EARLY_DEPARTURE_MINUTES
+                ), ['earliest_departure' => $earliest->format(DATE_ATOM)]);
+            }
         }
 
         // Intermediate departure requires prior arrival at the same terminal and event_time >= arrival.event_time

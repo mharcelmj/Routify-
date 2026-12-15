@@ -115,6 +115,13 @@ export function createAdminOpsModule(ctx) {
         ].join('');
     }
 
+    /** Minutes the trip left its first terminal after schedule (5+ only). */
+    function lateBy(t) {
+        if (!t.actual_departure) return null;
+        const m = Math.round((Date.parse(t.actual_departure) - Date.parse(t.scheduled_departure)) / 60000);
+        return m >= 5 ? m : null;
+    }
+
     /** Best arrival time: actual, live estimate (feed), or planned (before departure). */
     function arrivalFor(t) {
         if (t.actual_arrival) return { time: t.actual_arrival, kind: 'actual' };
@@ -141,7 +148,7 @@ export function createAdminOpsModule(ctx) {
                 </td>
                 <td data-label="Departure">
                     <div class="rt-cell-title">${escapeHtml(formatTime(t.actual_departure || t.scheduled_departure))}</div>
-                    <div class="rt-cell-sub">${t.actual_departure ? `Scheduled ${escapeHtml(formatTime(t.scheduled_departure))}` : 'Scheduled'}</div>
+                    <div class="rt-cell-sub">${t.actual_departure ? `Scheduled ${escapeHtml(formatTime(t.scheduled_departure))}${lateBy(t) ? ` · <span class="text-warning">${escapeHtml(formatDuration(lateBy(t)))} late</span>` : ''}` : 'Scheduled'}</div>
                 </td>
                 <td data-label="Arrival">
                     <div class="rt-cell-title">${arr.time ? escapeHtml(formatTime(arr.time)) : '<span class="rt-subtle">—</span>'}</div>

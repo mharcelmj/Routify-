@@ -64,6 +64,14 @@ export function describeLastReport(row, fmtTime) {
     }
 }
 
+/** Minutes the bus left its first terminal after the scheduled time (null if on time, under 5 min, or not departed). */
+export function originLateMinutes(row) {
+    const left = snapshotOf(row)[0]?.actual_departure;
+    if (!left || !row?.scheduled_departure) return null;
+    const late = Math.round((Date.parse(left) - Date.parse(row.scheduled_departure)) / 60000);
+    return late >= 5 ? late : null;
+}
+
 export function originName(row) {
     const s = snapshotOf(row);
     if (s.length) return s[0].terminal_name;

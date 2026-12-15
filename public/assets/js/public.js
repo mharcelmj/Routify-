@@ -32,6 +32,7 @@ import {
     arrivalEstimate,
     checkpointGaps,
     describeLastReport,
+    originLateMinutes,
     hasPassedStop,
     lastReport,
     legStates,
@@ -560,6 +561,7 @@ function renderDrawer(trip) {
         const metaParts = [];
         if (s.actual_arrival) metaParts.push(`<span><i class="bi bi-box-arrow-in-right"></i>Arrived ${escapeHtml(formatTime(s.actual_arrival))}</span>`);
         if (s.actual_departure) metaParts.push(`<span><i class="bi bi-box-arrow-right"></i>Bus left at ${escapeHtml(formatTime(s.actual_departure))}</span>`);
+        if (i === 0 && s.actual_departure && originLateMinutes(trip)) metaParts.push(`<span class="text-warning"><i class="bi bi-clock-history"></i>${escapeHtml(formatDuration(originLateMinutes(trip)))} late (scheduled ${escapeHtml(formatTime(trip.scheduled_departure))})</span>`);
         if (gap) metaParts.push('<span class="text-warning"><i class="bi bi-dash-circle"></i>Passed without a check-in</span>');
         let time = '';
         let sub = '';
