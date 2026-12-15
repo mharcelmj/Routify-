@@ -1,7 +1,7 @@
 /**
  * Admin › Announcements
- * Published / Drafts / Archived lists; create, edit, publish, unpublish
- * (back to draft), archive, restore and delete (drafts & archived only).
+ * Published / Drafts lists; create, edit, publish, unpublish (back to
+ * draft) and delete (drafts only).
  */
 
 import {
@@ -31,7 +31,6 @@ const catMeta = (c) => CATEGORIES.find((x) => x.value === c) || CATEGORIES[0];
 const PANES = {
     published: { el: 'ann-pane-published', empty: { icon: 'bi-megaphone', title: 'Nothing published', text: 'Published announcements show on the public site as advisories.' } },
     draft: { el: 'ann-pane-draft', empty: { icon: 'bi-file-earmark-text', title: 'No drafts', text: 'Save an announcement as a draft to finish it later.' } },
-    archived: { el: 'ann-pane-archived', empty: { icon: 'bi-archive', title: 'Archive is empty', text: 'Archived announcements are kept here for reference.' } },
 };
 
 export function createAnnouncementsModule(ctx) {
@@ -64,7 +63,7 @@ export function createAnnouncementsModule(ctx) {
                 ? list.map(cardHtml).join('')
                 : emptyState({
                     ...pane.empty,
-                    action: status === 'archived' ? '' : '<button class="btn btn-brand btn-sm" data-new><i class="bi bi-plus-lg"></i>New announcement</button>',
+                    action: '<button class="btn btn-brand btn-sm" data-new><i class="bi bi-plus-lg"></i>New announcement</button>',
                 });
             el.querySelector('[data-new]')?.addEventListener('click', () => openEditor(null));
             el.querySelectorAll('[data-edit]').forEach((b) => b.addEventListener('click', () => openEditor(byId(b.getAttribute('data-edit')))));
@@ -84,15 +83,8 @@ export function createAnnouncementsModule(ctx) {
         const menu = [];
         if (a.status === 'published') {
             menu.push(`<li><button class="dropdown-item" data-id="${escapeHtml(a.id)}" data-status="draft"><i class="bi bi-eye-slash"></i>Unpublish (move to drafts)</button></li>`);
-            menu.push(`<li><button class="dropdown-item" data-id="${escapeHtml(a.id)}" data-status="archived"><i class="bi bi-archive"></i>Archive</button></li>`);
         } else if (a.status === 'draft') {
-            menu.push(`<li><button class="dropdown-item" data-id="${escapeHtml(a.id)}" data-status="archived"><i class="bi bi-archive"></i>Archive</button></li>`);
-            menu.push('<li><hr class="dropdown-divider"></li>');
             menu.push(`<li><button class="dropdown-item text-danger" data-delete="${escapeHtml(a.id)}"><i class="bi bi-trash"></i>Delete</button></li>`);
-        } else {
-            menu.push(`<li><button class="dropdown-item" data-id="${escapeHtml(a.id)}" data-status="draft"><i class="bi bi-arrow-counterclockwise"></i>Restore to drafts</button></li>`);
-            menu.push('<li><hr class="dropdown-divider"></li>');
-            menu.push(`<li><button class="dropdown-item text-danger" data-delete="${escapeHtml(a.id)}"><i class="bi bi-trash"></i>Delete permanently</button></li>`);
         }
         return `
             <article class="rt-ann">
@@ -126,10 +118,7 @@ export function createAnnouncementsModule(ctx) {
         if (!a) return;
         const copy = {
             published: { title: 'Publish announcement?', body: 'It appears on the public site immediately.', label: 'Publish', tone: 'primary', toast: 'Announcement published.' },
-            draft: a.status === 'published'
-                ? { title: 'Unpublish announcement?', body: 'It is removed from the public site and moved to drafts.', label: 'Unpublish', tone: 'primary', toast: 'Moved to drafts.' }
-                : { title: 'Restore to drafts?', body: 'You can edit and publish it again from Drafts.', label: 'Restore', tone: 'primary', toast: 'Restored to drafts.' },
-            archived: { title: 'Archive announcement?', body: a.status === 'published' ? 'It is removed from the public site and kept in the archive.' : 'It is kept in the archive for reference.', label: 'Archive', tone: 'primary', toast: 'Announcement archived.' },
+            draft: { title: 'Unpublish announcement?', body: 'It is removed from the public site and moved to drafts.', label: 'Unpublish', tone: 'primary', toast: 'Moved to drafts.' },
         }[status];
         const ok = await confirmDialog({
             title: copy.title,

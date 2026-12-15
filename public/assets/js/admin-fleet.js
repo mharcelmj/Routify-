@@ -23,6 +23,8 @@ const BUS_STATUS = {
     maintenance: { label: 'Maintenance', tone: 'warning' },
     inactive: { label: 'Inactive', tone: 'neutral' },
 };
+/** Statuses an admin can pick; older "maintenance" buses still display correctly. */
+const BUS_CHOICES = ['active', 'inactive'];
 const activeBadge = (on) => `<span class="rt-badge is-${on ? 'success' : 'neutral'}">${on ? 'Active' : 'Inactive'}</span>`;
 
 export function createFleetModule(ctx) {
@@ -44,7 +46,7 @@ export function createFleetModule(ctx) {
         defaultSort: { key: 'number', dir: 'asc' },
         renderRow: (b) => {
             const st = BUS_STATUS[b.status] || BUS_STATUS.inactive;
-            const others = Object.keys(BUS_STATUS).filter((s) => s !== b.status);
+            const others = BUS_CHOICES.filter((s) => s !== b.status);
             return `
                 <tr>
                     <td data-label="Bus"><span class="rt-cell-title">Bus ${escapeHtml(b.bus_number)}</span></td>
@@ -150,7 +152,7 @@ export function createFleetModule(ctx) {
                     <div>
                         <label class="form-label" for="bus-status">Status</label>
                         <select id="bus-status" name="status" class="form-select" required>
-                            ${Object.entries(BUS_STATUS).map(([k, v]) => `<option value="${k}" ${(bus?.status || 'active') === k ? 'selected' : ''}>${v.label}</option>`).join('')}
+                            ${BUS_CHOICES.map((k) => `<option value="${k}" ${(bus?.status === 'active' || !bus ? 'active' : 'inactive') === k ? 'selected' : ''}>${BUS_STATUS[k].label}</option>`).join('')}
                         </select>
                     </div>
                     <div class="is-full">
@@ -351,7 +353,6 @@ export function createFleetModule(ctx) {
             body.querySelectorAll('[data-toggle-term]').forEach((b) => b.addEventListener('click', () => toggleTerminal(find(b.getAttribute('data-toggle-term')))));
         },
     });
-    document.getElementById('btn-new-terminal').addEventListener('click', () => openTerminalModal(null));
 
     async function loadTerminals({ silent = false } = {}) {
         if (!silent) termTable.setLoading();
@@ -485,7 +486,7 @@ export function createFleetModule(ctx) {
                         ${options.map((k) => `<option value="${escapeHtml(k.id)}">${escapeHtml(k.full_name)} (@${escapeHtml(k.username)})${k.assigned_terminal ? ` · now at ${escapeHtml(k.assigned_terminal.name)}` : ' · unassigned'}</option>`).join('')}
                     </select>
                     <div class="form-text">Each terminal has one timekeeper and each timekeeper one terminal. Choosing someone already at another terminal moves them here.</div>`
-                    : emptyState({ icon: 'bi-person-badge', title: 'No other active timekeepers', text: 'Create a timekeeper account first.', compact: true, action: '<a href="#timekeepers" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Go to Timekeepers</a>' })}
+                    : emptyState({ icon: 'bi-person-badge', title: 'No other active timekeepers', text: 'Create a timekeeper account first.', compact: true, action: '<a href="#terminals/timekeepers" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Go to Timekeepers</a>' })}
                 <div class="rt-form-actions">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     ${options.length ? `<button type="submit" class="btn btn-primary">${current ? 'Change timekeeper' : 'Assign timekeeper'}</button>` : ''}

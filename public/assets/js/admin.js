@@ -3,7 +3,7 @@
  * - Auth guard (admin only; timekeepers are sent to their console)
  * - Hash navigation, breadcrumbs, mobile sidebar, account menu
  * - Shared modal helpers handed to each section module
- * - Supabase Realtime (public_tracking_feed) + optional auto-refresh trigger
+ * - Supabase Realtime (public_tracking_feed) + a once-a-minute auto-refresh
  *   reloads of the live sections through the authenticated REST API.
  */
 
@@ -19,7 +19,7 @@ import {
     todayLocalDate,
 } from './api.js';
 import { subscribeToPublicTrackingFeed } from './realtime.js';
-import { withBusy } from './ui.js';
+import { activateTab, bindTabs, withBusy } from './ui.js';
 import { createOverviewModule } from './admin-overview.js';
 import { createLiveModule } from './admin-live.js';
 import { createAdminOpsModule } from './admin-ops.js';
@@ -30,20 +30,17 @@ import { createInsightsModule } from './admin-insights.js';
 
 const SECTIONS = {
     overview: 'Overview',
-    live: 'Live Operations',
-    dispatches: 'Dispatches & Trips',
+    dispatches: 'Trips',
     monitor: 'Tracking Monitor',
     announcements: 'Announcements',
-    buses: 'Buses',
-    drivers: 'Drivers',
-    terminals: 'Terminals',
+    buses: 'Buses & Drivers',
+    terminals: 'Terminals & Timekeepers',
     routes: 'Routes & ETAs',
-    timekeepers: 'Timekeepers',
     reports: 'Reports',
     audit: 'Audit Logs',
 };
 /** Sections whose data changes with checkpoint events. */
-const LIVE_SECTIONS = ['overview', 'live', 'dispatches', 'monitor'];
+const LIVE_SECTIONS = ['overview', 'dispatches', 'monitor'];
 const AUTO_REFRESH_MS = 60_000;
 
 let currentUser = null;
@@ -52,7 +49,6 @@ let modalEl = null;
 let modal = null;
 let modules = {};
 let realtimeDebounce = null;
-let autoRefresh = true;
 
 document.addEventListener('DOMContentLoaded', async () => {
     try {
@@ -111,14 +107,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     setInterval(() => {
-        if (!autoRefresh || document.hidden) return;
+        if (document.hidden) return;
         if (LIVE_SECTIONS.includes(currentSection)) loadSection(currentSection, { silent: true });
         refreshNavBadges();
     }, AUTO_REFRESH_MS);
 });
 
+/** Old links to pages that were merged into others. */
+const MOVED = { live: 'overview', drivers: 'buses/drivers', timekeepers: 'terminals/timekeepers' };
+
 function sectionFromHash() {
-    const key = window.location.hash.replace('#', '').split('/')[0];
+    const raw = window.location.hash.replace('#', '').split('/')[0];
+    if (MOVED[raw]) {
+        history.replaceState(null, '', `#${MOVED[raw]}`);
+        return sectionFromHash();
+    }
+    const key = raw;
     return SECTIONS[key] ? key : 'overview';
 }
 
@@ -149,23 +153,32 @@ function bindShell() {
     document.getElementById('btn-admin-logout').addEventListener('click', () => logoutUser());
     document.getElementById('btn-admin-pw').addEventListener('click', () => openChangePasswordModal());
 
-    const autoBtn = document.getElementById('btn-auto-refresh');
-    const stored = window.localStorage.getItem('routify.admin.autorefresh');
-    autoRefresh = stored === null ? true : stored === '1';
-    const paintAuto = () => {
-        autoBtn.setAttribute('aria-pressed', autoRefresh ? 'true' : 'false');
-        autoBtn.classList.toggle('is-on', autoRefresh);
-        autoBtn.title = autoRefresh ? 'Auto-refresh is on (every minute). Click to turn off.' : 'Auto-refresh is off. Click to turn on.';
-        autoBtn.querySelector('span').textContent = autoRefresh ? 'Auto-refresh on' : 'Auto-refresh off';
-    };
-    paintAuto();
-    autoBtn.addEventListener('click', () => {
-        autoRefresh = !autoRefresh;
-        window.localStorage.setItem('routify.admin.autorefresh', autoRefresh ? '1' : '0');
-        paintAuto();
-        showToast(autoRefresh ? 'Auto-refresh turned on.' : 'Auto-refresh turned off.', 'info');
+    // Pages that hold two lists (Buses & Drivers, Terminals & Timekeepers).
+    document.querySelectorAll('.rt-tabs[data-page-tabs]').forEach((tabs) => {
+        bindTabs(tabs, (paneId) => {
+            showPageTab(tabs, paneId);
+            const section = tabs.closest('.rt-section').id.replace('sec-', '');
+            history.replaceState(null, '', `#${section}/${paneId.replace('-table', '')}`);
+        });
     });
 }
+
+/** Shows a page tab and the "Add …" button that belongs to it. */
+function showPageTab(tabs, paneId) {
+    activateTab(tabs, paneId);
+    tabs.closest('.rt-section').querySelectorAll('[data-show-on]').forEach((b) => {
+        b.hidden = b.getAttribute('data-show-on') !== paneId;
+    });
+}
+
+function openPageTabFromHash(section) {
+    const tabs = document.querySelector(`#sec-${section} .rt-tabs[data-page-tabs]`);
+    if (!tabs) return;
+    const sub = window.location.hash.replace('#', '').split('/')[1];
+    const btn = (sub && tabs.querySelector(`button[data-tab="${sub}-table"]`)) || tabs.querySelector('button[data-tab]');
+    showPageTab(tabs, btn.getAttribute('data-tab'));
+}
+
 
 async function loadSection(section, { silent = false } = {}) {
     const changed = section !== currentSection;
@@ -184,20 +197,18 @@ async function loadSection(section, { silent = false } = {}) {
         document.title = `${SECTIONS[section]} · Routify admin`;
         window.scrollTo({ top: 0 });
     }
+    if (!silent) openPageTabFromHash(section);
 
     const opts = { silent: silent && !changed };
     try {
         switch (section) {
-            case 'overview': await modules.overview.load(opts); break;
-            case 'live': await modules.live.load(opts); break;
+            case 'overview': await Promise.all([modules.overview.load(opts), modules.live.load(opts)]); break;
             case 'dispatches': await modules.ops.load(opts); break;
             case 'monitor': await modules.monitor.load(opts); break;
             case 'announcements': await modules.ann.load(opts); break;
-            case 'buses': await modules.fleet.loadBuses(opts); break;
-            case 'drivers': await modules.fleet.loadDrivers(opts); break;
-            case 'terminals': await modules.fleet.loadTerminals(opts); break;
+            case 'buses': await Promise.all([modules.fleet.loadBuses(opts), modules.fleet.loadDrivers(opts)]); break;
+            case 'terminals': await Promise.all([modules.fleet.loadTerminals(opts), modules.fleet.loadTimekeepers(opts)]); break;
             case 'routes': await modules.fleet.loadRoutes(opts); break;
-            case 'timekeepers': await modules.fleet.loadTimekeepers(opts); break;
             case 'reports': await modules.insights.loadReports(opts); break;
             case 'audit': await modules.insights.loadAudit(opts); break;
             default: break;
