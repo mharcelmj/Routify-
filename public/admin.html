@@ -162,15 +162,20 @@
                 <div class="rt-page-head">
                     <div>
                         <h1>Trips</h1>
-                        <p>Schedule trips and follow each trip's checkpoints.</p>
+                        <p>Each day's trips are made from the default timetable. Changes to a day's trips last only that day.</p>
                     </div>
                     <div class="rt-page-actions">
-                        <input type="date" class="form-control form-control-sm" id="ops-date" aria-label="Operating date">
-                        <button class="btn btn-brand btn-sm" id="btn-new-trip"><i class="bi bi-plus-lg"></i>Schedule a trip</button>
+                        <input type="date" data-show-on="trips-table" class="form-control form-control-sm" id="ops-date" aria-label="Operating date">
+                        <button data-show-on="trips-table" class="btn btn-brand btn-sm" id="btn-new-trip"><i class="bi bi-plus-lg"></i>Schedule a trip</button>
+                        <button data-show-on="timetable-table" hidden class="btn btn-brand btn-sm" id="btn-new-slot"><i class="bi bi-plus-lg"></i>Add departure</button>
                     </div>
                 </div>
-                <div class="rt-stats mb-3" id="ops-kpis"></div>
-                <div id="ops-pane-trips" class="rt-card rt-table-card">
+                <div class="rt-tabs mb-3" data-page-tabs role="tablist">
+                    <button type="button" data-tab="trips-table" class="active" role="tab">Trips by day</button>
+                    <button type="button" data-tab="timetable-table" role="tab">Default timetable <span class="rt-count" id="tt-count">0</span></button>
+                </div>
+                <div class="rt-stats mb-3" data-show-on="trips-table" id="ops-kpis"></div>
+                <div id="trips-table" class="rt-card rt-table-card">
                     <div class="rt-toolbar">
                         <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, bus, plate or driver" data-table-search aria-label="Search trips"></label>
                         <select class="form-select form-select-sm" data-table-filter="route" aria-label="Filter by route">
@@ -205,6 +210,36 @@
                         </table>
                     </div>
                     <div class="rt-pager" data-table-pager hidden></div>
+                </div>
+                            <div id="timetable-table" hidden>
+                    <div class="rt-callout is-info mb-3"><i class="bi bi-arrow-repeat"></i><div>Every day starts from this timetable: at the start of the day its trips are created automatically. Changes you make to one day's trips (in <strong>Trips by day</strong>) last only that day, and the next day starts from this timetable again. Changes here apply from the next day that hasn't started yet. Each bus makes one round trip a day: a trip out and its trip back.</div></div>
+                    <div class="rt-card rt-table-card">
+                        <div class="rt-toolbar">
+                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search bus or driver" data-table-search aria-label="Search timetable"></label>
+                            <select class="form-select form-select-sm" data-table-filter="route" aria-label="Filter by route">
+                                <option value="">All routes</option>
+                                <option value="DAVAO-MATI">Davao → Mati</option>
+                                <option value="MATI-DAVAO">Mati → Davao</option>
+                            </select>
+                            <span class="rt-toolbar-count" data-table-count></span>
+                        </div>
+                        <div class="rt-table-scroll">
+                            <table class="rt-table is-stack">
+                                <thead>
+                                    <tr>
+                                        <th data-sort="time">Leaves at</th>
+                                        <th data-sort="route">Route</th>
+                                        <th data-sort="bus">Bus</th>
+                                        <th data-sort="driver">Driver</th>
+                                        <th>Status</th>
+                                        <th class="text-end"><span class="rt-sr-only">Actions</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody data-table-body></tbody>
+                            </table>
+                        </div>
+                        <div class="rt-pager" data-table-pager hidden></div>
+                    </div>
                 </div>
             </section>
 

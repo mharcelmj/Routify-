@@ -12,6 +12,7 @@ use App\Patterns\Observer\TrackingEvent;
 use App\Patterns\Observer\TrackingSubject;
 use App\Repositories\ActivityLogRepository;
 use App\Repositories\RouteRepository;
+use App\Repositories\TimetableRepository;
 use App\Repositories\TrackingUpdateRepository;
 use App\Repositories\TripRepository;
 use DateInterval;
@@ -21,13 +22,15 @@ use PDO;
 use Throwable;
 
 /**
- * Keeps the operating day filled with a realistic timetable, automatically.
+ * Keeps the operating day filled from the default timetable, automatically.
  *
- * - Once per day (the first time anyone uses the site that day) the day is planned as
- *   round trips: each bus and its driver make one trip out from 05:00 on and one trip back,
- *   which leaves the far end 1 h 30 min after the bus is due there. Departures from the same
- *   terminal are at least an hour apart. Trips an admin scheduled by hand are left alone, and
- *   their buses/drivers are not double-booked.
+ * - Once per day (the first time anyone uses the site that day) that day's trips are created
+ *   from the default timetable (public.timetable_slots, edited by admins on the Trips page).
+ *   Changes an admin makes to one day's trips last only that day: every new day starts from
+ *   the timetable again. Trips an admin scheduled by hand are left alone.
+ * - The first time the timetable is needed it is filled with a copy of the current day's
+ *   automatic schedule (or, if there is none, a planned day of round trips: each bus makes one
+ *   trip out from 05:00 on and its trip back), so admins start from something to edit.
  * - Throughout the day, checkpoint arrivals/departures are logged as their planned times
  *   pass, so buses move along the corridor in step with the clock. Anything a real
  *   timekeeper logs is kept; the automatic log continues from the latest real check-in.
@@ -83,7 +86,8 @@ final class DailyScheduleService
         private readonly DelayReportService $delayService,
         private readonly TrackingSubject $trackingSubject,
         private readonly ActivityLogRepository $activityLogs,
-        private readonly ShiftService $shifts
+        private readonly ShiftService $shifts,
+        private readonly TimetableRepository $timetable
     ) {
     }
 
@@ -206,13 +210,18 @@ final class DailyScheduleService
         if ($claim !== null || $switchedOver) {
             $this->fillMissingSegmentTimes();
         }
-        if (!$switchedOver && $this->dayLogged(self::DONE_ACTION, $date) && $this->timetableTripCount($date) > 0) {
+        // Once a day is done, admins own it: cancelled or changed trips are not put back.
+        if (!$switchedOver && $this->dayLogged(self::DONE_ACTION, $date)) {
             return;
         }
 
-        $routeIds = $this->db->query('SELECT id FROM public.routes WHERE is_active = true ORDER BY route_code')
-            ->fetchAll(PDO::FETCH_COLUMN);
-        if (!$this->scheduleDay($actor, $date, array_map('strval', $routeIds))) {
+        $this->ensureTimetable($date);
+        $plan = $this->templatePlan($date);
+        if ($plan === []) {
+            $this->activityLogs->record($actor->id, self::DONE_ACTION, 'daily_schedule', $this->dayUuid($date), sprintf('Daily timetable for %s: the default timetable has no active departures, so no trips were created.', $date), null, ['operating_date' => $date], null);
+            return;
+        }
+        if (!$this->scheduleDay($actor, $date, $plan)) {
             return; // ran out of time; continues on the next request
         }
         if ($this->timetableTripCount($date) === 0) {
@@ -263,15 +272,11 @@ final class DailyScheduleService
      * there, with the same driver. Fresh buses fill the hours before the first buses come
      * back; departures from the same terminal stay at least an hour apart.
      *
-     * @param list<string> $routeIds
+     * @param list<array{route_id: string, out_route_id: ?string, leg: int, start: DateTimeImmutable, end: ?DateTimeImmutable, pair: array{bus_id: string, driver_id: string}}> $plan
      * @return bool true when every planned trip was handled (false: ran out of time, continue next request)
      */
-    private function scheduleDay(AuthContext $actor, string $date, array $routeIds): bool
+    private function scheduleDay(AuthContext $actor, string $date, array $plan): bool
     {
-        $plan = $this->planDay($date, $routeIds);
-        if ($plan === [] && $this->lastSlotError === null) {
-            $this->lastSlotError = 'Every active bus already has a dispatch on this date, or no active driver is free.';
-        }
         $made = [];
         foreach ($plan as $leg) {
             if ($this->outOfTime()) {
@@ -296,7 +301,7 @@ final class DailyScheduleService
                         'route_id' => $leg['route_id'],
                         'trip_code' => null,
                         'scheduled_departure' => $leg['start']->format(DATE_ATOM),
-                        'expected_arrival' => $leg['end']->format(DATE_ATOM),
+                        'expected_arrival' => $leg['end']?->format(DATE_ATOM),
                         'primary_driver_id' => $leg['pair']['driver_id'],
                         'relief_driver_ids' => [],
                     ], null);
@@ -312,6 +317,86 @@ final class DailyScheduleService
         }
 
         return true;
+    }
+
+    /**
+     * Fills the default timetable the first time it is needed: with the current day's automatic
+     * trips if there are any, otherwise with a planned day of round trips. Runs once ever; after
+     * that the timetable is whatever admins make of it (even empty).
+     */
+    public function ensureTimetable(?string $date = null): void
+    {
+        $this->timetable->ensureTable();
+        if ($this->everLogged('timetable.seeded')) {
+            return;
+        }
+        $date ??= (new DateTimeImmutable('now', $this->tz()))->format('Y-m-d');
+        Database::transaction(function () use ($date): void {
+            $this->db->query("SELECT pg_advisory_xact_lock(hashtext('routify-timetable-seed'))");
+            if ($this->everLogged('timetable.seeded')) {
+                return;
+            }
+            $rows = [];
+            if ($this->timetable->count() === 0) {
+                $stmt = $this->db->prepare(
+                    "SELECT t.route_id, to_char(t.scheduled_departure AT TIME ZONE :tz, 'HH24:MI') AS hhmm, d.bus_id,
+                            COALESCE(p.driver_id, d.default_driver_id) AS driver_id
+                     FROM public.trips t
+                     JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+                     LEFT JOIN public.trip_personnel p ON p.trip_id = t.id AND p.assignment_role = 'primary_driver'
+                     WHERE d.operating_date = :d AND d.remarks LIKE :m AND t.status <> 'cancelled'
+                     ORDER BY t.scheduled_departure"
+                );
+                $stmt->execute([':tz' => $this->tz()->getName(), ':d' => $date, ':m' => self::REMARKS . '%']);
+                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                    if ($r['driver_id'] !== null) {
+                        $rows[] = ['route_id' => (string) $r['route_id'], 'departure_time' => (string) $r['hhmm'], 'bus_id' => (string) $r['bus_id'], 'driver_id' => (string) $r['driver_id']];
+                    }
+                }
+                if ($rows === []) {
+                    $routeIds = array_map('strval', $this->db->query('SELECT id FROM public.routes WHERE is_active = true ORDER BY route_code')->fetchAll(PDO::FETCH_COLUMN));
+                    foreach ($this->planDay($date, $routeIds) as $leg) {
+                        $rows[] = ['route_id' => $leg['route_id'], 'departure_time' => $leg['start']->format('H:i'), 'bus_id' => $leg['pair']['bus_id'], 'driver_id' => $leg['pair']['driver_id']];
+                    }
+                }
+                // One round trip per bus: keep at most two departures per bus.
+                $perBus = [];
+                foreach ($rows as $row) {
+                    if (($perBus[$row['bus_id']] = ($perBus[$row['bus_id']] ?? 0) + 1) <= 2) {
+                        $this->timetable->create($row + ['is_active' => true]);
+                    }
+                }
+            }
+            $actor = $this->systemActor();
+            $this->activityLogs->record($actor?->id, 'timetable.seeded', 'timetable', null, sprintf('Default timetable set up with %d departures (copied from %s).', $this->timetable->count(), $date), null, null, null);
+        });
+    }
+
+    /**
+     * The day's trips from the default timetable, in time order. A bus's second departure is
+     * its trip back, created only if its trip out was.
+     *
+     * @return list<array{route_id: string, out_route_id: ?string, leg: int, start: DateTimeImmutable, end: ?DateTimeImmutable, pair: array{bus_id: string, driver_id: string}}>
+     */
+    private function templatePlan(string $date): array
+    {
+        $tz = $this->tz();
+        $plan = [];
+        $firstRoute = [];
+        foreach ($this->timetable->listAll(true) as $slot) {
+            $busId = $slot['bus']['id'];
+            $leg = isset($firstRoute[$busId]) ? 2 : 1;
+            $firstRoute[$busId] ??= $slot['route']['id'];
+            $plan[] = [
+                'route_id' => $slot['route']['id'],
+                'out_route_id' => $leg === 2 ? $firstRoute[$busId] : null,
+                'leg' => $leg,
+                'start' => new DateTimeImmutable("{$date} {$slot['departure_time']}", $tz),
+                'end' => null, // worked out from the route's segment times
+                'pair' => ['bus_id' => $busId, 'driver_id' => $slot['driver']['id']],
+            ];
+        }
+        return $plan;
     }
 
     /**

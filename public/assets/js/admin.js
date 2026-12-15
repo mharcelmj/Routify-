@@ -27,6 +27,7 @@ import { createMonitorModule } from './admin-monitor.js';
 import { createAnnouncementsModule } from './admin-announcements.js';
 import { createFleetModule } from './admin-fleet.js';
 import { createInsightsModule } from './admin-insights.js';
+import { createTimetableModule } from './admin-timetable.js';
 
 const SECTIONS = {
     overview: 'Overview',
@@ -88,7 +89,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const ann = createAnnouncementsModule(ctx);
     const fleet = createFleetModule(ctx);
     const insights = createInsightsModule(ctx);
-    modules = { overview, live, ops, monitor, ann, fleet, insights };
+    const timetable = createTimetableModule(ctx);
+    modules = { overview, live, ops, monitor, ann, fleet, insights, timetable };
 
     bindShell();
     window.addEventListener('hashchange', () => loadSection(sectionFromHash()));
@@ -203,7 +205,7 @@ async function loadSection(section, { silent = false } = {}) {
     try {
         switch (section) {
             case 'overview': await Promise.all([modules.overview.load(opts), modules.live.load(opts)]); break;
-            case 'dispatches': await modules.ops.load(opts); break;
+            case 'dispatches': await Promise.all([modules.ops.load(opts), modules.timetable.load(opts)]); break;
             case 'monitor': await modules.monitor.load(opts); break;
             case 'announcements': await modules.ann.load(opts); break;
             case 'buses': await Promise.all([modules.fleet.loadBuses(opts), modules.fleet.loadDrivers(opts)]); break;
