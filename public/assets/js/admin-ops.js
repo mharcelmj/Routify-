@@ -377,7 +377,19 @@ export function createAdminOpsModule(ctx) {
                 if (!w) return busLabel(b);
                 return `${busLabel(b)} · at ${w.name}${w.from ? ` from ${fmt(new Date(w.from).getTime())}` : ''}`;
             };
-            fillSelect(tripBus, busList, { placeholder: 'Select a bus…', labelOf: whereText, takenOf: (b) => busTaken.get(b.id) });
+            // One round trip per bus per day: after the trip out only the trip back is allowed.
+            const shiftNote = new Map();
+            const legsByBus = new Map();
+            allDayTrips.forEach((t) => { if (t.bus?.id) legsByBus.set(t.bus.id, [...(legsByBus.get(t.bus.id) || []), t]); });
+            legsByBus.forEach((legs, busId) => {
+                legs.sort((a, b) => new Date(a.scheduled_departure) - new Date(b.scheduled_departure));
+                if (legs.length >= 2) { shiftNote.set(busId, 'round trip done today · shift ended'); return; }
+                const out = legs[0];
+                if (route && route.origin_terminal?.id !== out.route?.destination_terminal?.id) {
+                    shiftNote.set(busId, `only the trip back (${out.route?.destination_terminal?.name} → ${out.route?.origin_terminal?.name}) today`);
+                }
+            });
+            fillSelect(tripBus, busList, { placeholder: 'Select a bus…', labelOf: whereText, takenOf: (b) => shiftNote.get(b.id) || busTaken.get(b.id) });
             fillSelect(tripDriver, drivers.data || [], { placeholder: 'Select a driver…', labelOf: (d) => d.full_name, takenOf: (d) => driverTaken.get(d.id) });
             updatePreview();
         };

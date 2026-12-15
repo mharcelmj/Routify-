@@ -44,7 +44,8 @@ final class TrackingService
         private readonly TrackingUpdateRepository $trackingUpdates,
         private readonly DelayReportRepository $delayReports,
         private readonly PublicTrackingFeedRepository $publicFeed,
-        private readonly TrackingSubject $trackingSubject
+        private readonly TrackingSubject $trackingSubject,
+        private readonly ?ShiftService $shifts = null
     ) {
     }
 
@@ -343,7 +344,7 @@ final class TrackingService
             }
         }
 
-        return Database::transaction(function () use (
+        $result = Database::transaction(function () use (
             $actor,
             $trip,
             $terminalId,
@@ -429,6 +430,13 @@ final class TrackingService
                 'timeline' => $this->getTripTimeline($trip['id']),
             ];
         });
+
+        // Trip out finished: set the same bus and driver up for the trip back.
+        if (!$isBackfill && $nextStatus === 'completed' && $this->shifts !== null) {
+            $this->shifts->afterTripCompleted($actor, (string) $trip['id']);
+        }
+
+        return $result;
     }
 
     /**
