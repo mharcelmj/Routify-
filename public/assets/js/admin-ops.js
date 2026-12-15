@@ -1,9 +1,8 @@
 /**
- * Admin › Dispatches & Trips
+ * Admin › Trips
  * - Trips table (search, filter, sort, pagination) with live ETA/last report
  *   merged from the public tracking feed
- * - Daily dispatches table (complete / cancel)
- * - Schedule-a-trip and new-dispatch modals
+ * - Schedule-a-trip modal (the bus's daily dispatch is created behind the scenes)
  * - Trip drawer: details, checkpoint timeline, direct time corrections,
  *   delay reports and cancellation
  */
@@ -25,9 +24,9 @@ import {
     todayLocalDate,
     toLocalDateTimeInputValue,
 } from './api.js';
-import { bindTabs, confirmDialog, createTable, errorState, skeletonBlock, withBusy } from './ui.js';
+import { confirmDialog, createTable, errorState, skeletonBlock, withBusy } from './ui.js';
 import { arrivalEstimate, describeLastReport } from './tracking-model.js';
-import { feedIndex, fetchFeed, routeArrow, routeArrowText, setCount, statTile, statusGroup } from './admin-shared.js';
+import { feedIndex, fetchFeed, routeArrow, routeArrowText, statTile, statusGroup } from './admin-shared.js';
 
 const STATUS_ORDER = { delayed: 0, in_transit: 1, departed: 1, arrived: 2, scheduled: 3, completed: 4, cancelled: 5 };
 
@@ -36,7 +35,6 @@ export function createAdminOpsModule(ctx) {
     dateInput.value = todayLocalDate();
     dateInput.addEventListener('change', () => load());
     document.getElementById('btn-new-trip').addEventListener('click', () => openCreateTripModal());
-    bindTabs(document.getElementById('ops-tabs'));
 
     const drawerEl = document.getElementById('trip-drawer');
     const drawer = window.bootstrap.Offcanvas.getOrCreateInstance(drawerEl);
@@ -79,67 +77,37 @@ export function createAdminOpsModule(ctx) {
         },
     });
 
-    const dispatchTable = createTable(document.getElementById('ops-pane-dispatches'), {
-        colspan: 6,
-        pageSize: 20,
-        countNoun: 'dispatches',
-        empty: { icon: 'bi-calendar2-week', title: 'No dispatches on this date', text: 'Scheduling a trip creates the bus’s dispatch automatically.' },
-        searchText: (d) => [d.bus.bus_number, d.bus.plate_number, d.default_driver?.full_name, d.remarks].join(' '),
-        filters: { status: (d, v) => d.status === v },
-        sorters: {
-            bus: (d) => d.bus.bus_number,
-            driver: (d) => d.default_driver?.full_name || '',
-            trips: (d) => d.trip_summary?.total || 0,
-            status: (d) => d.status,
-        },
-        defaultSort: { key: 'bus', dir: 'asc' },
-        renderRow: dispatchRow,
-        onRendered: (body) => {
-            body.querySelectorAll('[data-dispatch-status]').forEach((b) => b.addEventListener('click', () => {
-                const d = dispatchTable.rows.find((x) => x.id === b.getAttribute('data-dispatch-status'));
-                if (d) changeDispatchStatus(d, b.getAttribute('data-next'), b);
-            }));
-        },
-    });
-
     // ---------------------------------------------------------------- Loading
     async function load({ silent = false } = {}) {
         const date = dateInput.value || todayLocalDate();
         if (!silent) {
             tripsTable.setLoading();
-            dispatchTable.setLoading();
         }
         const q = encodeURIComponent(date);
         let trips;
-        let dispatches;
         let feed;
         try {
-            [trips, dispatches, feed] = await Promise.all([
+            [trips, feed] = await Promise.all([
                 apiRequest(`/admin/trips?operating_date=${q}&per_page=100`),
-                apiRequest(`/admin/dispatches?operating_date=${q}&per_page=100`),
                 fetchFeed(date).catch(() => []),
             ]);
         } catch (err) {
             tripsTable.setError(formatErrorDetails(err));
-            dispatchTable.setError(formatErrorDetails(err));
             throw err;
         }
         feedById = feedIndex(feed);
         const tripRows = trips.data || [];
-        const dispatchRows = dispatches.data || [];
         tripsTable.setRows(tripRows);
-        dispatchTable.setRows(dispatchRows);
-        setCount('ops-count-trips', tripRows.length);
-        setCount('ops-count-dispatches', dispatchRows.length);
-        renderKpis(tripRows, dispatchRows);
+        renderKpis(tripRows);
 
         if (drawerTripId && silent) openTripDrawer(drawerTripId, { quiet: true });
     }
 
-    function renderKpis(trips, dispatches) {
+    function renderKpis(trips) {
         const by = (fn) => trips.filter(fn).length;
+        const buses = new Set(trips.filter((t) => t.status !== 'cancelled').map((t) => t.bus?.id)).size;
         document.getElementById('ops-kpis').innerHTML = [
-            statTile({ label: 'Trips', value: trips.length, icon: 'bi-signpost', foot: `${dispatches.length} bus${dispatches.length === 1 ? '' : 'es'} dispatched` }),
+            statTile({ label: 'Trips', value: trips.length, icon: 'bi-signpost', foot: `${buses} bus${buses === 1 ? '' : 'es'} on duty` }),
             statTile({ label: 'Waiting to depart', value: by((t) => t.status === 'scheduled'), icon: 'bi-hourglass' }),
             statTile({ label: 'On the road', value: by((t) => statusGroup(t.status) === 'active'), icon: 'bi-broadcast', tone: 'success' }),
             statTile({ label: 'Delayed', value: by((t) => t.status === 'delayed'), icon: 'bi-hourglass-split', tone: by((t) => t.status === 'delayed') ? 'warning' : '' }),
@@ -190,53 +158,7 @@ export function createAdminOpsModule(ctx) {
             </tr>`;
     }
 
-    function dispatchRow(d) {
-        const tone = { active: 'info', completed: 'success', cancelled: 'cancelled' }[d.status] || 'neutral';
-        const s = d.trip_summary || { total: 0, completed: 0, open: 0 };
-        return `
-            <tr>
-                <td data-label="Bus">
-                    <div class="rt-cell-title d-flex align-items-center gap-2">Bus ${escapeHtml(d.bus.bus_number)} ${renderPlate(d.bus.plate_number)}</div>
-                    <div class="rt-cell-sub">${renderBusTypeBadge(d.bus.bus_type)}</div>
-                </td>
-                <td data-label="Default driver">${d.default_driver ? escapeHtml(d.default_driver.full_name) : '<span class="rt-subtle">—</span>'}</td>
-                <td data-label="Trips"><strong>${s.total}</strong> <span class="rt-muted rt-small">· ${s.completed} done · ${s.open} open</span></td>
-                <td data-label="Status"><span class="rt-badge is-${tone}">${escapeHtml(d.status.charAt(0).toUpperCase() + d.status.slice(1))}</span></td>
-                <td data-label="Remarks" class="rt-small">${d.remarks ? escapeHtml(d.remarks) : '<span class="rt-subtle">—</span>'}</td>
-                <td class="text-end">
-                    ${d.status === 'active' ? `
-                        <div class="rt-actions">
-                            <button class="btn btn-secondary btn-sm" data-dispatch-status="${escapeHtml(d.id)}" data-next="completed"><i class="bi bi-check2"></i>Complete</button>
-                            <button class="btn btn-ghost-danger btn-sm" data-dispatch-status="${escapeHtml(d.id)}" data-next="cancelled">Cancel</button>
-                        </div>` : ''}
-                </td>
-            </tr>`;
-    }
-
     // ---------------------------------------------------------------- Mutations
-    async function changeDispatchStatus(d, next, button) {
-        const cancelling = next === 'cancelled';
-        const ok = await confirmDialog({
-            title: cancelling ? `Cancel Bus ${d.bus.bus_number}'s dispatch?` : `Complete Bus ${d.bus.bus_number}'s dispatch?`,
-            bodyHtml: cancelling
-                ? '<p class="mb-0">The bus is taken off today’s operation. Open trips on this dispatch must be cancelled separately.</p>'
-                : '<p class="mb-0">Mark the bus as done for the day.</p>',
-            confirmLabel: cancelling ? 'Cancel dispatch' : 'Complete dispatch',
-            tone: cancelling ? 'danger' : 'primary',
-        });
-        if (!ok) return;
-        await withBusy(button, async () => {
-            try {
-                await apiRequest(`/admin/dispatches/${encodeURIComponent(d.id)}/status`, { method: 'PATCH', body: { status: next } });
-                showToast(cancelling ? 'Dispatch cancelled.' : 'Dispatch completed.');
-                await load({ silent: true });
-                ctx.onDataMutated();
-            } catch (err) {
-                showToast(formatErrorDetails(err), 'danger');
-            }
-        });
-    }
-
     async function cancelTrip(t) {
         const res = await confirmDialog({
             title: `Cancel trip ${t.trip_code}?`,
@@ -336,16 +258,11 @@ export function createAdminOpsModule(ctx) {
                         <div class="rt-panel rt-small" id="trip-arrival-preview"></div>
                     </div>
                     <div>
-                        <label class="form-label" for="trip-arr">Arrival override <span class="rt-optional">(optional)</span></label>
-                        <input type="datetime-local" id="trip-arr" name="expected_arrival" class="form-control">
-                        <div class="form-text">Leave empty to use the route’s segment times.</div>
-                    </div>
-                    <div>
                         <label class="form-label" for="trip-code">Trip code <span class="rt-optional">(optional)</span></label>
                         <input type="text" id="trip-code" name="trip_code" class="form-control" placeholder="Generated if empty" maxlength="50">
                     </div>
                 </div>
-                <div class="rt-callout is-info mt-3"><i class="bi bi-info-circle"></i><div>The bus’s dispatch for the day is reused or created. A bus can run several trips a day as long as they don’t overlap; buses and drivers already on a trip at that time are greyed out.</div></div>
+                <div class="rt-callout is-info mt-3"><i class="bi bi-info-circle"></i><div>A bus can run several trips a day as long as they don’t overlap; buses and drivers already on a trip at that time are greyed out.</div></div>
                 <div class="rt-form-actions">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn btn-brand">Schedule trip</button>
@@ -474,7 +391,7 @@ export function createAdminOpsModule(ctx) {
                             route_id: fd.get('route_id'),
                             primary_driver_id: fd.get('primary_driver_id'),
                             scheduled_departure: localDateTimeInputToIso(`${fd.get('operating_date')}T${fd.get('dep_time')}`),
-                            expected_arrival: fd.get('expected_arrival') ? localDateTimeInputToIso(fd.get('expected_arrival')) : null,
+                            expected_arrival: null,
                             trip_code: String(fd.get('trip_code') || '').trim() || null,
                         },
                     });

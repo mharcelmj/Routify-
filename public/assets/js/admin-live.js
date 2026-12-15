@@ -1,5 +1,5 @@
 /**
- * Admin › Live Operations
+ * Admin › Overview › Live map
  * Map of the corridor with every trip of the day at its last reported
  * terminal, a grouped bus list and a detail panel for the selected bus.
  * Positions come from timekeeper check-ins only (no GPS).
@@ -53,7 +53,7 @@ export function createLiveModule(ctx) {
     function ensureMap() {
         if (map) return;
         document.getElementById('live-legend-slot').innerHTML = legendHtml({ showSelected: false });
-        bindLegend(document.querySelector('#sec-live .rt-map-wrap'), { collapsed: true });
+        bindLegend(document.querySelector('#ov-live .rt-map-wrap'), { collapsed: true });
         map = createCorridorMap(document.getElementById('live-map'), {
             onSelectBus: (id) => select(id, { pan: false }),
         });

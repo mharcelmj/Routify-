@@ -4,7 +4,6 @@
 
 import {
     apiRequest,
-    busTypeLabel,
     escapeHtml,
     formatDateTime,
     formatErrorDetails,
@@ -54,17 +53,15 @@ export function createInsightsModule() {
         document.getElementById('rep-period-label').textContent = from === to
             ? `Operations on ${formatLongDate(from)}.`
             : `Operations from ${formatLongDate(from)} to ${formatLongDate(to)}.`;
-        document.getElementById('rep-term-date-label').textContent = `Checkpoint events on ${formatLongDate(to)} (end of the period)`;
 
         if (!silent) {
             document.getElementById('rep-kpis').innerHTML = Array.from({ length: 5 }, () => `<div class="rt-stat">${skeletonBlock(2)}</div>`).join('');
-            ['rep-daily', 'rep-delays', 'rep-routes', 'rep-bustypes', 'rep-terminals'].forEach((id) => { document.getElementById(id).innerHTML = `<div class="p-3">${skeletonBlock(4)}</div>`; });
+            ['rep-daily', 'rep-delays'].forEach((id) => { document.getElementById(id).innerHTML = `<div class="p-3">${skeletonBlock(4)}</div>`; });
         }
         const q = `date_from=${encodeURIComponent(from)}&date_to=${encodeURIComponent(to)}`;
-        const [daily, delays, terms] = await Promise.allSettled([
+        const [daily, delays] = await Promise.allSettled([
             apiRequest(`/admin/reports/daily-operations?${q}`),
             apiRequest(`/admin/reports/delays?${q}`),
-            apiRequest(`/admin/reports/terminals?operating_date=${encodeURIComponent(to)}`),
         ]);
 
         if (daily.status === 'fulfilled') {
@@ -72,24 +69,20 @@ export function createInsightsModule() {
             lastDaily = { ...d, from, to };
             renderKpis(d, delays.status === 'fulfilled' ? delays.value.data : null);
             renderDaily(lastDaily);
-            renderRoutes(d.by_route || []);
-            renderBusTypes(d.by_bus_type || []);
         } else {
             const msg = formatErrorDetails(daily.reason);
             document.getElementById('rep-kpis').innerHTML = errorState(msg);
-            ['rep-daily', 'rep-routes', 'rep-bustypes'].forEach((id) => { document.getElementById(id).innerHTML = errorState(msg); });
+            document.getElementById('rep-daily').innerHTML = errorState(msg);
         }
         if (delays.status === 'fulfilled') renderDelays(delays.value.data);
         else document.getElementById('rep-delays').innerHTML = errorState(formatErrorDetails(delays.reason));
-        if (terms.status === 'fulfilled') renderTerminals(terms.value.data?.terminals || []);
-        else document.getElementById('rep-terminals').innerHTML = errorState(formatErrorDetails(terms.reason));
     }
 
     function renderKpis(d, delay) {
         const s = d.summary;
         const dl = delay?.delay_reports;
         document.getElementById('rep-kpis').innerHTML = [
-            statTile({ label: 'Trips', value: s.total_trips, icon: 'bi-signpost', foot: `${s.total_dispatches} bus dispatch${s.total_dispatches === 1 ? '' : 'es'}` }),
+            statTile({ label: 'Trips', value: s.total_trips, icon: 'bi-signpost', foot: `${s.total_dispatches} bus${s.total_dispatches === 1 ? '' : 'es'} on duty` }),
             statTile({ label: 'Completion rate', value: `${Number(s.completion_rate_percent || 0).toFixed(s.completion_rate_percent % 1 ? 1 : 0)}%`, icon: 'bi-flag', tone: 'success', foot: `${s.completed_trips} completed` }),
             statTile({ label: 'Cancelled', value: s.cancelled_trips, icon: 'bi-x-octagon', tone: s.cancelled_trips ? 'danger' : '', foot: s.total_trips ? `${Math.round((s.cancelled_trips / s.total_trips) * 100)}% of trips` : '—' }),
             statTile({ label: 'Trips with delays', value: s.trips_with_delays, icon: 'bi-hourglass-split', tone: s.trips_with_delays ? 'warning' : '', foot: dl && dl.avg_estimated_delay_minutes !== null ? `Average ${dl.avg_estimated_delay_minutes} min` : 'No delay reports' }),
@@ -172,74 +165,6 @@ export function createInsightsModule() {
             ${late.length ? late.map((t) => `
                 <div class="rt-hbar"><span class="rt-truncate">${escapeHtml(t.terminal_name)}</span><span class="track"><span class="fill" style="width:${(t.delayed_submission_count / maxL) * 100}%"></span></span><span class="v">${t.delayed_submission_count}</span></div>`).join('') : '<p class="rt-small rt-muted mb-0">No late entries.</p>'}`;
     }
-
-    function pct(n, total) {
-        return total ? `${Math.round((n / total) * 100)}%` : '—';
-    }
-
-    function renderRoutes(rows) {
-        document.getElementById('rep-routes').innerHTML = `
-            <table class="rt-table is-stack">
-                <thead><tr><th>Route</th><th class="text-end">Trips</th><th class="text-end">Completed</th><th class="text-end">Cancelled</th><th class="text-end">Delayed now</th></tr></thead>
-                <tbody>${rows.length ? rows.map((r) => `
-                    <tr>
-                        <td data-label="Route"><div class="rt-cell-title">${escapeHtml(r.route_name)}</div><div class="rt-cell-sub rt-code">${escapeHtml(r.route_code)}</div></td>
-                        <td data-label="Trips" class="text-end"><strong>${r.total_trips}</strong></td>
-                        <td data-label="Completed" class="text-end">${r.completed} <span class="rt-subtle rt-xs">${pct(r.completed, r.total_trips)}</span></td>
-                        <td data-label="Cancelled" class="text-end">${r.cancelled}</td>
-                        <td data-label="Delayed now" class="text-end">${r.delayed}</td>
-                    </tr>`).join('') : emptyRow(5, { icon: 'bi-signpost-split', title: 'No trips in this period' })}</tbody>
-            </table>`;
-    }
-
-    function renderBusTypes(rows) {
-        document.getElementById('rep-bustypes').innerHTML = `
-            <table class="rt-table is-stack">
-                <thead><tr><th>Bus type</th><th class="text-end">Trips</th><th class="text-end">Completed</th><th class="text-end">Cancelled</th><th class="text-end">Completion</th></tr></thead>
-                <tbody>${rows.length ? rows.map((r) => `
-                    <tr>
-                        <td data-label="Bus type"><span class="rt-cell-title rt-nowrap">${escapeHtml(busTypeLabel(r.bus_type))}</span></td>
-                        <td data-label="Trips" class="text-end"><strong>${r.total_trips}</strong></td>
-                        <td data-label="Completed" class="text-end">${r.completed}</td>
-                        <td data-label="Cancelled" class="text-end">${r.cancelled}</td>
-                        <td data-label="Completion" class="text-end">${pct(r.completed, r.total_trips)}</td>
-                    </tr>`).join('') : emptyRow(5, { icon: 'bi-bus-front', title: 'No trips in this period' })}</tbody>
-            </table>`;
-    }
-
-    function renderTerminals(rows) {
-        const n = (v) => (Number(v) ? `<strong>${v}</strong>` : '<span class="rt-subtle">0</span>');
-        document.getElementById('rep-terminals').innerHTML = `
-            <table class="rt-table is-stack">
-                <thead><tr><th>Terminal</th><th>Timekeeper</th><th class="text-end">Arrivals</th><th class="text-end">Departures</th><th class="text-end">Late entries</th><th class="text-end">Corrected</th><th class="text-end">Delays</th></tr></thead>
-                <tbody>${rows.length ? rows.map((t) => `
-                    <tr>
-                        <td data-label="Terminal"><div class="rt-cell-title">${escapeHtml(t.name)}</div><div class="rt-cell-sub rt-code">${escapeHtml(t.code)}</div></td>
-                        <td data-label="Timekeeper">${t.assigned_timekeeper ? escapeHtml(t.assigned_timekeeper.full_name) : '<span class="rt-badge is-warning">Unassigned</span>'}</td>
-                        <td data-label="Arrivals" class="text-end">${n(t.arrivals_logged)}</td>
-                        <td data-label="Departures" class="text-end">${n(t.departures_logged)}</td>
-                        <td data-label="Late entries" class="text-end">${n(t.delayed_submissions)}</td>
-                        <td data-label="Corrected" class="text-end">${n(t.corrected_updates)}</td>
-                        <td data-label="Delays" class="text-end">${n(t.total_delays)}${t.active_delays ? ` <span class="rt-xs text-warning">(${t.active_delays} active)</span>` : ''}</td>
-                    </tr>`).join('') : emptyRow(7, { icon: 'bi-geo-alt', title: 'No terminals' })}</tbody>
-            </table>`;
-    }
-
-    // ======================================================================
-    // Audit logs
-    // ======================================================================
-    const auditBody = document.getElementById('audit-tbody');
-    const auditPager = document.getElementById('audit-pager');
-    const entityEl = document.getElementById('audit-entity');
-    const actionEl = document.getElementById('audit-action');
-    let auditPage = 1;
-
-    entityEl.addEventListener('change', () => { auditPage = 1; loadAudit(); });
-    let actionTimer = null;
-    actionEl.addEventListener('input', () => {
-        clearTimeout(actionTimer);
-        actionTimer = setTimeout(() => { auditPage = 1; loadAudit(); }, 400);
-    });
 
     async function loadAudit({ silent = false } = {}) {
         if (!silent) auditBody.innerHTML = skeletonRows(4, 6);

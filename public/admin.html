@@ -30,8 +30,7 @@
             <div class="rt-nav-group">
                 <div class="rt-nav-label">Operations</div>
                 <a class="rt-nav-link" href="#overview" data-section="overview"><i class="bi bi-grid-1x2"></i>Overview</a>
-                <a class="rt-nav-link" href="#live" data-section="live"><i class="bi bi-broadcast"></i>Live Operations</a>
-                <a class="rt-nav-link" href="#dispatches" data-section="dispatches"><i class="bi bi-calendar2-week"></i>Dispatches &amp; Trips</a>
+                <a class="rt-nav-link" href="#dispatches" data-section="dispatches"><i class="bi bi-calendar2-week"></i>Trips</a>
                 <a class="rt-nav-link" href="#monitor" data-section="monitor"><i class="bi bi-activity"></i>Tracking Monitor<span class="rt-count is-warning" id="nav-count-monitor" hidden></span></a>
             </div>
             <div class="rt-nav-group">
@@ -40,11 +39,9 @@
             </div>
             <div class="rt-nav-group">
                 <div class="rt-nav-label">Fleet &amp; Network</div>
-                <a class="rt-nav-link" href="#buses" data-section="buses"><i class="bi bi-bus-front"></i>Buses</a>
-                <a class="rt-nav-link" href="#drivers" data-section="drivers"><i class="bi bi-person-vcard"></i>Drivers</a>
-                <a class="rt-nav-link" href="#terminals" data-section="terminals"><i class="bi bi-geo-alt"></i>Terminals</a>
+                <a class="rt-nav-link" href="#buses" data-section="buses"><i class="bi bi-bus-front"></i>Buses &amp; Drivers</a>
+                <a class="rt-nav-link" href="#terminals" data-section="terminals"><i class="bi bi-geo-alt"></i>Terminals &amp; Timekeepers</a>
                 <a class="rt-nav-link" href="#routes" data-section="routes"><i class="bi bi-signpost-split"></i>Routes &amp; ETAs</a>
-                <a class="rt-nav-link" href="#timekeepers" data-section="timekeepers"><i class="bi bi-person-badge"></i>Timekeepers</a>
             </div>
             <div class="rt-nav-group">
                 <div class="rt-nav-label">Insights</div>
@@ -71,9 +68,6 @@
                     <span class="realtime-dot"></span>
                     <span data-realtime-label>Connecting…</span>
                 </span>
-                <button class="btn btn-ghost btn-sm d-none d-md-inline-flex" id="btn-auto-refresh" aria-pressed="true" title="Refresh this page automatically">
-                    <i class="bi bi-arrow-repeat"></i><span>Auto-refresh</span>
-                </button>
                 <div class="dropdown">
                     <button class="rt-user-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
                         <span class="rt-avatar" id="user-avatar">—</span>
@@ -109,6 +103,37 @@
                     </div>
                 </div>
                 <div class="rt-stats" id="ov-kpis"></div>
+                <div class="rt-mt-section" id="ov-live">
+                    <div class="rt-page-head mb-2">
+                        <div>
+                            <h2 class="rt-card-title"><i class="bi bi-broadcast"></i>Live map</h2>
+                            <p class="rt-small rt-muted mb-0">Each bus sits at its last terminal check-in and moves as timekeepers log events.</p>
+                        </div>
+                        <div class="rt-page-actions">
+                            <div class="rt-seg" id="live-route-seg" role="group" aria-label="Route">
+                            <button type="button" data-value="" class="active" aria-pressed="true">All routes</button>
+                            <button type="button" data-value="MATI-DAVAO" aria-pressed="false">Mati → Davao</button>
+                            <button type="button" data-value="DAVAO-MATI" aria-pressed="false">Davao → Mati</button>
+                        </div>
+                        </div>
+                    </div>
+                    <div class="rt-live">
+                    <div class="rt-map-wrap">
+                        <div id="live-map" class="rt-map" role="region" aria-label="Corridor map"></div>
+                        <div id="live-legend-slot"></div>
+                    </div>
+                    <div class="rt-card rt-live-side">
+                        <div class="rt-card-header">
+                            <div>
+                                <h2 class="rt-card-title"><i class="bi bi-bus-front"></i>Buses on the road</h2>
+                                <p class="rt-card-sub" id="live-summary"></p>
+                            </div>
+                        </div>
+                        <div class="rt-live-list" id="live-list"></div>
+                        <div class="rt-live-detail" id="live-detail" hidden></div>
+                    </div>
+                </div>
+                </div>
                 <div class="rt-grid-2 rt-mt-section">
                     <div class="rt-card">
                         <div class="rt-card-header">
@@ -130,66 +155,13 @@
                         <ul class="rt-attn" id="ov-attention"></ul>
                     </div>
                 </div>
-                <div class="rt-card rt-mt-section">
-                    <div class="rt-card-header">
-                        <div>
-                            <h2 class="rt-card-title"><i class="bi bi-geo-alt"></i>Terminal coverage</h2>
-                            <p class="rt-card-sub" id="ov-coverage-sub"></p>
-                        </div>
-                        <a class="rt-link-arrow" href="#terminals">Manage terminals<i class="bi bi-arrow-right"></i></a>
-                    </div>
-                    <div class="rt-card-body"><div class="rt-term-grid" id="ov-coverage"></div></div>
-                </div>
-                <div class="rt-card rt-mt-section">
-                    <div class="rt-card-header">
-                        <div>
-                            <h2 class="rt-card-title"><i class="bi bi-clock-history"></i>Recent activity</h2>
-                            <p class="rt-card-sub">Operational changes. Sign-ins are in Audit Logs.</p>
-                        </div>
-                        <a class="rt-link-arrow" href="#audit">Audit logs<i class="bi bi-arrow-right"></i></a>
-                    </div>
-                    <ul class="rt-feed" id="ov-activity"></ul>
-                </div>
             </section>
 
-            <!-- ======================================================== Live operations -->
-            <section class="rt-section" id="sec-live" data-trail="Operations">
-                <div class="rt-page-head">
-                    <div>
-                        <h1>Live Operations</h1>
-                        <p>Every bus on today's schedule, placed at its last terminal check-in. Positions update as timekeepers log events.</p>
-                    </div>
-                    <div class="rt-page-actions">
-                        <div class="rt-seg" id="live-route-seg" role="group" aria-label="Route">
-                            <button type="button" data-value="" class="active" aria-pressed="true">All routes</button>
-                            <button type="button" data-value="MATI-DAVAO" aria-pressed="false">Mati → Davao</button>
-                            <button type="button" data-value="DAVAO-MATI" aria-pressed="false">Davao → Mati</button>
-                        </div>
-                    </div>
-                </div>
-                <div class="rt-live">
-                    <div class="rt-map-wrap">
-                        <div id="live-map" class="rt-map" role="region" aria-label="Corridor map"></div>
-                        <div id="live-legend-slot"></div>
-                    </div>
-                    <div class="rt-card rt-live-side">
-                        <div class="rt-card-header">
-                            <div>
-                                <h2 class="rt-card-title"><i class="bi bi-bus-front"></i>Buses on the road</h2>
-                                <p class="rt-card-sub" id="live-summary"></p>
-                            </div>
-                        </div>
-                        <div class="rt-live-list" id="live-list"></div>
-                        <div class="rt-live-detail" id="live-detail" hidden></div>
-                    </div>
-                </div>
-            </section>
-
-            <!-- ======================================================== Dispatches & trips -->
+            <!-- ======================================================== Trips -->
             <section class="rt-section" id="sec-dispatches" data-trail="Operations">
                 <div class="rt-page-head">
                     <div>
-                        <h1>Dispatches &amp; Trips</h1>
+                        <h1>Trips</h1>
                         <p>Schedule trips and follow each trip's checkpoints.</p>
                     </div>
                     <div class="rt-page-actions">
@@ -198,10 +170,6 @@
                     </div>
                 </div>
                 <div class="rt-stats mb-3" id="ops-kpis"></div>
-                <div class="rt-tabs mb-3" id="ops-tabs" role="tablist">
-                    <button type="button" data-tab="ops-pane-trips" class="active" role="tab">Trips <span class="rt-count" id="ops-count-trips">0</span></button>
-                    <button type="button" data-tab="ops-pane-dispatches" role="tab">Daily dispatches <span class="rt-count" id="ops-count-dispatches">0</span></button>
-                </div>
                 <div id="ops-pane-trips" class="rt-card rt-table-card">
                     <div class="rt-toolbar">
                         <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, bus, plate or driver" data-table-search aria-label="Search trips"></label>
@@ -238,34 +206,6 @@
                     </div>
                     <div class="rt-pager" data-table-pager hidden></div>
                 </div>
-                <div id="ops-pane-dispatches" class="rt-card rt-table-card" hidden>
-                    <div class="rt-toolbar">
-                        <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search bus or driver" data-table-search aria-label="Search dispatches"></label>
-                        <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
-                            <option value="">All statuses</option>
-                            <option value="active">Active</option>
-                            <option value="completed">Completed</option>
-                            <option value="cancelled">Cancelled</option>
-                        </select>
-                        <span class="rt-toolbar-count" data-table-count></span>
-                    </div>
-                    <div class="rt-table-scroll">
-                        <table class="rt-table is-stack">
-                            <thead>
-                                <tr>
-                                    <th data-sort="bus">Bus</th>
-                                    <th data-sort="driver">Default driver</th>
-                                    <th data-sort="trips">Trips</th>
-                                    <th data-sort="status">Status</th>
-                                    <th>Remarks</th>
-                                    <th class="text-end"><span class="rt-sr-only">Actions</span></th>
-                                </tr>
-                            </thead>
-                            <tbody data-table-body></tbody>
-                        </table>
-                    </div>
-                    <div class="rt-pager" data-table-pager hidden></div>
-                </div>
             </section>
 
             <!-- ======================================================== Tracking monitor -->
@@ -273,7 +213,7 @@
                 <div class="rt-page-head">
                     <div>
                         <h1>Tracking Monitor</h1>
-                        <p>Check that timekeepers are reporting on time, and review corrections, delays and late entries.</p>
+                        <p>Review time corrections requested by timekeepers and resolve delay reports.</p>
                     </div>
                     <div class="rt-page-actions">
                         <button class="btn btn-secondary btn-sm" id="btn-gov-refresh"><i class="bi bi-arrow-clockwise"></i>Refresh</button>
@@ -281,74 +221,11 @@
                 </div>
                 <div class="rt-stats mb-3" id="mon-kpis"></div>
                 <div class="rt-tabs mb-3" id="mon-tabs" role="tablist">
-                    <button type="button" data-tab="mon-pane-fresh" class="active" role="tab">Report freshness <span class="rt-count" id="mon-count-fresh">0</span></button>
-                    <button type="button" data-tab="mon-pane-tk" role="tab">Timekeeper activity</button>
-                    <button type="button" data-tab="mon-pane-corr" role="tab">Correction requests <span class="rt-count" id="mon-count-corr">0</span></button>
+                    <button type="button" data-tab="mon-pane-corr" class="active" role="tab">Correction requests <span class="rt-count" id="mon-count-corr">0</span></button>
                     <button type="button" data-tab="mon-pane-delays" role="tab">Delay reports <span class="rt-count" id="mon-count-delays">0</span></button>
-                    <button type="button" data-tab="mon-pane-late" role="tab">Late entries <span class="rt-count" id="mon-count-late">0</span></button>
                 </div>
 
-                <div id="mon-pane-fresh">
-                    <div class="rt-callout is-info mb-3">
-                        <i class="bi bi-info-circle"></i>
-                        <div>A trip is <strong>overdue</strong> when its next checkpoint was expected more than 15 minutes ago with no report. Where a segment has no configured time, a trip is flagged after 90 minutes without a report. Estimates come from Routes &amp; ETAs.</div>
-                    </div>
-                    <div class="rt-card rt-table-card">
-                        <div class="rt-toolbar">
-                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip or bus" data-table-search aria-label="Search trips"></label>
-                            <select class="form-select form-select-sm" data-table-filter="state" aria-label="Filter by state">
-                                <option value="">All open trips</option>
-                                <option value="attention">Needs attention</option>
-                                <option value="ok">Reporting normally</option>
-                                <option value="waiting">Waiting to depart</option>
-                            </select>
-                            <span class="rt-toolbar-count" data-table-count></span>
-                        </div>
-                        <div class="rt-table-scroll">
-                            <table class="rt-table is-stack">
-                                <thead>
-                                    <tr>
-                                        <th data-sort="trip">Trip</th>
-                                        <th data-sort="last">Last report</th>
-                                        <th>Next checkpoint</th>
-                                        <th data-sort="health">Reporting</th>
-                                        <th class="text-end"><span class="rt-sr-only">Actions</span></th>
-                                    </tr>
-                                </thead>
-                                <tbody data-table-body></tbody>
-                            </table>
-                        </div>
-                        <div class="rt-pager" data-table-pager hidden></div>
-                    </div>
-                </div>
-
-                <div id="mon-pane-tk" hidden>
-                    <div class="rt-card rt-table-card">
-                        <div class="rt-toolbar">
-                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search terminal or timekeeper" data-table-search aria-label="Search terminals"></label>
-                            <span class="rt-toolbar-count" data-table-count></span>
-                        </div>
-                        <div class="rt-table-scroll">
-                            <table class="rt-table is-stack">
-                                <thead>
-                                    <tr>
-                                        <th data-sort="terminal">Terminal</th>
-                                        <th data-sort="tk">Timekeeper</th>
-                                        <th data-sort="arr">Arrivals</th>
-                                        <th data-sort="dep">Departures</th>
-                                        <th data-sort="late">Late entries</th>
-                                        <th data-sort="corr">Corrected</th>
-                                        <th data-sort="delays">Active delays</th>
-                                    </tr>
-                                </thead>
-                                <tbody data-table-body></tbody>
-                            </table>
-                        </div>
-                        <div class="rt-pager" data-table-pager hidden></div>
-                    </div>
-                </div>
-
-                <div id="mon-pane-corr" hidden>
+                <div id="mon-pane-corr">
                     <div class="rt-card rt-table-card">
                         <div class="rt-toolbar">
                             <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, terminal or timekeeper" data-table-search aria-label="Search corrections"></label>
@@ -408,34 +285,6 @@
                     </div>
                 </div>
 
-                <div id="mon-pane-late" hidden>
-                    <div class="rt-callout is-info mb-3">
-                        <i class="bi bi-info-circle"></i>
-                        <div>Late entries are checkpoint events a timekeeper recorded after the fact, with the actual event time and a reason.</div>
-                    </div>
-                    <div class="rt-card rt-table-card">
-                        <div class="rt-toolbar">
-                            <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search trip, terminal or timekeeper" data-table-search aria-label="Search late entries"></label>
-                            <span class="rt-toolbar-count" data-table-count></span>
-                        </div>
-                        <div class="rt-table-scroll">
-                            <table class="rt-table is-stack">
-                                <thead>
-                                    <tr>
-                                        <th data-sort="trip">Trip &amp; checkpoint</th>
-                                        <th data-sort="event">Event time</th>
-                                        <th data-sort="recorded">Recorded</th>
-                                        <th data-sort="lag">Lag</th>
-                                        <th>Reason</th>
-                                        <th data-sort="by">Recorded by</th>
-                                    </tr>
-                                </thead>
-                                <tbody data-table-body></tbody>
-                            </table>
-                        </div>
-                        <div class="rt-pager" data-table-pager hidden></div>
-                    </div>
-                </div>
             </section>
 
             <!-- ======================================================== Announcements -->
@@ -443,7 +292,7 @@
                 <div class="rt-page-head">
                     <div>
                         <h1>Announcements</h1>
-                        <p>Published announcements appear as advisories on the public site until they expire or are archived.</p>
+                        <p>Published announcements appear as advisories on the public site until they expire or are unpublished.</p>
                     </div>
                     <div class="rt-page-actions">
                         <button class="btn btn-brand btn-sm" id="btn-new-announcement"><i class="bi bi-plus-lg"></i>New announcement</button>
@@ -452,23 +301,26 @@
                 <div class="rt-tabs mb-3" id="ann-tabs" role="tablist">
                     <button type="button" data-tab="ann-pane-published" class="active" role="tab">Published <span class="rt-count" id="ann-count-published">0</span></button>
                     <button type="button" data-tab="ann-pane-draft" role="tab">Drafts <span class="rt-count" id="ann-count-draft">0</span></button>
-                    <button type="button" data-tab="ann-pane-archived" role="tab">Archived <span class="rt-count" id="ann-count-archived">0</span></button>
                 </div>
                 <div class="rt-card" id="ann-pane-published"></div>
                 <div class="rt-card" id="ann-pane-draft" hidden></div>
-                <div class="rt-card" id="ann-pane-archived" hidden></div>
             </section>
 
-            <!-- ======================================================== Buses -->
+            <!-- ======================================================== Buses & drivers -->
             <section class="rt-section" id="sec-buses" data-trail="Fleet &amp; Network">
                 <div class="rt-page-head">
                     <div>
-                        <h1>Buses</h1>
-                        <p>The fleet. Only active buses can be dispatched.</p>
+                        <h1>Buses &amp; Drivers</h1>
+                        <p>The fleet and its drivers. Only active buses and drivers can be put on trips. License numbers are shown only to administrators.</p>
                     </div>
                     <div class="rt-page-actions">
-                        <button class="btn btn-brand btn-sm" id="btn-new-bus"><i class="bi bi-plus-lg"></i>Add bus</button>
+                        <button data-show-on="buses-table" class="btn btn-brand btn-sm" id="btn-new-bus"><i class="bi bi-plus-lg"></i>Add bus</button>
+                        <button data-show-on="drivers-table" hidden class="btn btn-brand btn-sm" id="btn-new-driver"><i class="bi bi-plus-lg"></i>Add driver</button>
                     </div>
+                </div>
+                <div class="rt-tabs mb-3" data-page-tabs role="tablist">
+                    <button type="button" data-tab="buses-table" class="active" role="tab">Buses</button>
+                    <button type="button" data-tab="drivers-table" role="tab">Drivers</button>
                 </div>
                 <div class="rt-card rt-table-card" id="buses-table">
                     <div class="rt-toolbar">
@@ -481,7 +333,6 @@
                         <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
                             <option value="">All statuses</option>
                             <option value="active">Active</option>
-                            <option value="maintenance">Maintenance</option>
                             <option value="inactive">Inactive</option>
                         </select>
                         <span class="rt-toolbar-count" data-table-count></span>
@@ -503,20 +354,7 @@
                     </div>
                     <div class="rt-pager" data-table-pager hidden></div>
                 </div>
-            </section>
-
-            <!-- ======================================================== Drivers -->
-            <section class="rt-section" id="sec-drivers" data-trail="Fleet &amp; Network">
-                <div class="rt-page-head">
-                    <div>
-                        <h1>Drivers</h1>
-                        <p>Driver records. License numbers are shown only here, to administrators.</p>
-                    </div>
-                    <div class="rt-page-actions">
-                        <button class="btn btn-brand btn-sm" id="btn-new-driver"><i class="bi bi-plus-lg"></i>Add driver</button>
-                    </div>
-                </div>
-                <div class="rt-card rt-table-card" id="drivers-table">
+                <div class="rt-card rt-table-card" id="drivers-table" hidden>
                     <div class="rt-toolbar">
                         <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search name, license or contact" data-table-search aria-label="Search drivers"></label>
                         <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
@@ -544,16 +382,20 @@
                 </div>
             </section>
 
-            <!-- ======================================================== Terminals -->
+            <!-- ======================================================== Terminals & timekeepers -->
             <section class="rt-section" id="sec-terminals" data-trail="Fleet &amp; Network">
                 <div class="rt-page-head">
                     <div>
-                        <h1>Terminals</h1>
-                        <p>Checkpoints along the corridor. Each terminal has at most one timekeeper.</p>
+                        <h1>Terminals &amp; Timekeepers</h1>
+                        <p>The 11 stops on the corridor and the staff who log buses at each one. Each terminal has at most one timekeeper.</p>
                     </div>
                     <div class="rt-page-actions">
-                        <button class="btn btn-brand btn-sm" id="btn-new-terminal"><i class="bi bi-plus-lg"></i>Add terminal</button>
+                        <button data-show-on="timekeepers-table" hidden class="btn btn-brand btn-sm" id="btn-new-timekeeper"><i class="bi bi-person-plus"></i>Create account</button>
                     </div>
+                </div>
+                <div class="rt-tabs mb-3" data-page-tabs role="tablist">
+                    <button type="button" data-tab="terminals-table" class="active" role="tab">Terminals</button>
+                    <button type="button" data-tab="timekeepers-table" role="tab">Timekeepers</button>
                 </div>
                 <div class="rt-card rt-table-card" id="terminals-table">
                     <div class="rt-toolbar">
@@ -582,34 +424,7 @@
                     </div>
                     <div class="rt-pager" data-table-pager hidden></div>
                 </div>
-            </section>
-
-            <!-- ======================================================== Routes -->
-            <section class="rt-section" id="sec-routes" data-trail="Fleet &amp; Network">
-                <div class="rt-page-head">
-                    <div>
-                        <h1>Routes &amp; ETAs</h1>
-                        <p>Travel minutes between consecutive checkpoints. Arrival estimates on the public site are built from these times.</p>
-                    </div>
-                    <div class="rt-page-actions">
-                        <button class="btn btn-secondary btn-sm" id="btn-routes-refresh"><i class="bi bi-arrow-clockwise"></i>Reload</button>
-                    </div>
-                </div>
-                <div class="rt-route-cols" id="routes-container"></div>
-            </section>
-
-            <!-- ======================================================== Timekeepers -->
-            <section class="rt-section" id="sec-timekeepers" data-trail="Fleet &amp; Network">
-                <div class="rt-page-head">
-                    <div>
-                        <h1>Timekeepers</h1>
-                        <p>Terminal staff accounts. Administrators create accounts and assign one terminal per timekeeper.</p>
-                    </div>
-                    <div class="rt-page-actions">
-                        <button class="btn btn-brand btn-sm" id="btn-new-timekeeper"><i class="bi bi-person-plus"></i>Create account</button>
-                    </div>
-                </div>
-                <div class="rt-card rt-table-card" id="timekeepers-table">
+                <div class="rt-card rt-table-card" id="timekeepers-table" hidden>
                     <div class="rt-toolbar">
                         <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search name, username, email or terminal" data-table-search aria-label="Search timekeepers"></label>
                         <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
@@ -636,6 +451,20 @@
                     </div>
                     <div class="rt-pager" data-table-pager hidden></div>
                 </div>
+            </section>
+
+            <!-- ======================================================== Routes -->
+            <section class="rt-section" id="sec-routes" data-trail="Fleet &amp; Network">
+                <div class="rt-page-head">
+                    <div>
+                        <h1>Routes &amp; ETAs</h1>
+                        <p>Travel minutes between consecutive checkpoints. Arrival estimates on the public site are built from these times.</p>
+                    </div>
+                    <div class="rt-page-actions">
+                        <button class="btn btn-secondary btn-sm" id="btn-routes-refresh"><i class="bi bi-arrow-clockwise"></i>Reload</button>
+                    </div>
+                </div>
+                <div class="rt-route-cols" id="routes-container"></div>
             </section>
 
             <!-- ======================================================== Reports -->
@@ -681,35 +510,6 @@
                         </div>
                         <div class="rt-card-body" id="rep-delays"></div>
                     </div>
-                </div>
-                <div class="rt-grid-2 rt-mt-section">
-                    <div class="rt-card rt-table-card">
-                        <div class="rt-card-header">
-                            <div>
-                                <h2 class="rt-card-title"><i class="bi bi-signpost-split"></i>By route</h2>
-                                <p class="rt-card-sub">Trips per direction in the period</p>
-                            </div>
-                        </div>
-                        <div class="rt-table-scroll" id="rep-routes"></div>
-                    </div>
-                    <div class="rt-card rt-table-card">
-                        <div class="rt-card-header">
-                            <div>
-                                <h2 class="rt-card-title"><i class="bi bi-bus-front"></i>Bus operations</h2>
-                                <p class="rt-card-sub">Trips by bus type in the period</p>
-                            </div>
-                        </div>
-                        <div class="rt-table-scroll" id="rep-bustypes"></div>
-                    </div>
-                </div>
-                <div class="rt-card rt-table-card rt-mt-section">
-                    <div class="rt-card-header">
-                        <div>
-                            <h2 class="rt-card-title"><i class="bi bi-geo-alt"></i>Terminal activity</h2>
-                            <p class="rt-card-sub" id="rep-term-date-label"></p>
-                        </div>
-                    </div>
-                    <div class="rt-table-scroll" id="rep-terminals"></div>
                 </div>
             </section>
 
