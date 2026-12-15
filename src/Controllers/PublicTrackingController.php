@@ -8,16 +8,18 @@ use App\Core\HttpException;
 use App\Core\PgHelper;
 use App\Core\Request;
 use App\Core\Response;
+use App\Patterns\Facade\CommuterTrackingFacadeInterface;
 use App\Services\BusService;
-use App\Services\PublicTrackingService;
 use App\Services\TripService;
 
 /**
  * Read-only Public / Commuter REST endpoints (NO login required).
+ * Uses the Structural Facade Pattern (CommuterTrackingFacadeInterface) to access
+ * unified public feed, route, announcement, and Realtime/MapTiler config data.
  */
 final class PublicTrackingController
 {
-    public function __construct(private readonly PublicTrackingService $publicTracking)
+    public function __construct(private readonly CommuterTrackingFacadeInterface $publicTracking)
     {
     }
 

@@ -34,6 +34,8 @@ use App\Core\Request;
 use App\Core\Response;
 use App\Core\Router;
 use App\Middleware\AuthMiddleware;
+use App\Patterns\Decorator\BaseSegmentEtaCalculator;
+use App\Patterns\Facade\CommuterTrackingFacade;
 use App\Patterns\Observer\AdminDashboardObserver;
 use App\Patterns\Observer\PublicTrackingObserver;
 use App\Patterns\Observer\TrackingSubject;
@@ -125,7 +127,8 @@ $get = static function (string $key) use (&$services): object {
     $services['announcement_repo'] ??= new AnnouncementRepository($pdo);
     $services['report_repo'] ??= new ReportRepository($pdo);
 
-    $services['eta_calculator'] ??= new EtaCalculator();
+    $services['base_eta_calculator'] ??= new BaseSegmentEtaCalculator();
+    $services['eta_calculator'] ??= new EtaCalculator($services['base_eta_calculator']);
 
     if (!isset($services['tracking_subject'])) {
         $subject = new TrackingSubject();
@@ -135,7 +138,7 @@ $get = static function (string $key) use (&$services): object {
             $services['tracking_update_repo'],
             $services['delay_repo'],
             $services['public_feed_repo'],
-            $services['eta_calculator']
+            $services['base_eta_calculator']
         ));
         $subject->attach(new AdminDashboardObserver($services['activity_logs']));
         $services['tracking_subject'] = $subject;
@@ -211,6 +214,11 @@ $get = static function (string $key) use (&$services): object {
         $services['trip_repo'],
         $services['activity_logs']
     );
+    $services['commuter_facade'] ??= new CommuterTrackingFacade(
+        $services['public_feed_repo'],
+        $services['route_repo'],
+        $services['announcement_repo']
+    );
     $services['public_tracking_service'] ??= new PublicTrackingService(
         $services['public_feed_repo'],
         $services['route_repo'],
@@ -246,7 +254,7 @@ $get = static function (string $key) use (&$services): object {
     $services['correction_controller'] ??= new CorrectionController($services['correction_service']);
     $services['delay_controller'] ??= new DelayReportController($services['delay_service']);
     $services['announcement_controller'] ??= new AnnouncementController($services['announcement_service']);
-    $services['public_tracking_controller'] ??= new PublicTrackingController($services['public_tracking_service']);
+    $services['public_tracking_controller'] ??= new PublicTrackingController($services['commuter_facade']);
     $services['report_controller'] ??= new ReportController($services['report_service']);
 
     return $services[$key];

@@ -102,6 +102,17 @@ flowchart LR
     ADO --> LOG["public.activity_logs"]
 ```
 
+### 3. Decorator Pattern — Structural (`src/Patterns/Decorator/`)
+Dynamically layers live delay adjustments onto baseline segment ETAs without modifying base ETA calculation logic:
+- `EtaCalculatorInterface` — Component interface.
+- `BaseSegmentEtaCalculator` — Concrete Component computing baseline checkpoint ETAs strictly from admin-configured `route_segments.estimated_duration_minutes`.
+- `AbstractEtaDecorator` — Base Decorator delegating to a wrapped `EtaCalculatorInterface`.
+- `DelayAdjustedEtaDecorator` — Concrete Decorator composed at runtime by `PublicTrackingObserver` and `EtaCalculator` whenever active `delay_reports` exist on a trip, shifting upcoming checkpoint ETAs forward and annotating `delay_applied_minutes`.
+
+### 4. Facade Pattern — Structural (`src/Patterns/Facade/`)
+Shields commuter-facing endpoints from coordinating multiple internal repositories and environment config:
+- `CommuterTrackingFacadeInterface` & `CommuterTrackingFacade` — Unifies `PublicTrackingFeedRepository`, `RouteRepository`, `AnnouncementRepository`, and public browser `Env` configuration (Supabase Realtime + MapTiler) behind one commuter-safe API used directly by `PublicTrackingController` (zero staff/driver PII exposure).
+
 ---
 
 ## ITPE 130 Rubric Coverage
@@ -109,7 +120,7 @@ flowchart LR
 | Rubric criterion | Where it is in Routify |
 |---|---|
 | 1. Project relevance & problem-solving | See **The Problem** above: real Mati–Davao commuters, no GPS needed, live map + ETAs + fares + advisories. |
-| 2. Design patterns (≥ 2) | **State** (`src/Patterns/State/`, trip lifecycle rules) and **Observer** (`src/Patterns/Observer/`, one tracking event updates the public feed and the audit log). Supporting: **Factory Method** (`TripStateFactory`), **Singleton** (`Config\Database::getConnection()`), **Repository** layer (`src/Repositories/`). |
+| 2. Design patterns (2 Behavioral + 2 Structural) | **Behavioral:** **State** (`src/Patterns/State/`, 7 trip states) & **Observer** (`src/Patterns/Observer/`, live feed + audit log). **Structural:** **Decorator** (`src/Patterns/Decorator/`, `BaseSegmentEtaCalculator` + `DelayAdjustedEtaDecorator`) & **Facade** (`src/Patterns/Facade/`, `CommuterTrackingFacade`). Supporting Creational: **Factory** (`TripStateFactory`) & **Singleton** (`Config\Database::getConnection()`). |
 | 3. API development | Versioned REST API in `public/api/index.php` using **GET, POST, PUT, PATCH and DELETE** (e.g. `PUT /v1/admin/buses/{id}`, `DELETE /v1/admin/buses/{id}`), consistent JSON envelopes and proper status codes (200/201/401/403/404/409/422/429). Postman collection in `docs/postman_collection.json`. |
 | 4. API security | Server-side validation (`Core\Validator`), PDO prepared statements, role middleware (admin / timekeeper / public), CSRF tokens on every write, bcrypt password hashing, login lockout, session fixation protection, no secrets in the browser, Postgres RLS, security headers. |
 | 5. Authentication & integration | PHP session login for admins and timekeepers with forced password change and idle/absolute timeouts. Integrations: **Supabase** PostgreSQL + **Supabase Realtime** (live map updates), **Leaflet + OpenStreetMap** maps, Render (Docker) hosting. |

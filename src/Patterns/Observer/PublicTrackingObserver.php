@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace App\Patterns\Observer;
 
+use App\Patterns\Decorator\DelayAdjustedEtaDecorator;
+use App\Patterns\Decorator\EtaCalculatorInterface;
 use App\Repositories\DelayReportRepository;
 use App\Repositories\PublicTrackingFeedRepository;
 use App\Repositories\RouteRepository;
 use App\Repositories\TrackingUpdateRepository;
 use App\Repositories\TripRepository;
-use App\Services\EtaCalculator;
 
 /**
  * Concrete Observer responsible for recalculating checkpoint ETAs and updating
@@ -24,7 +25,7 @@ final class PublicTrackingObserver implements TrackingObserverInterface
         private readonly TrackingUpdateRepository $trackingUpdates,
         private readonly DelayReportRepository $delayReports,
         private readonly PublicTrackingFeedRepository $publicFeed,
-        private readonly EtaCalculator $etaCalculator
+        private readonly EtaCalculatorInterface $etaCalculator
     ) {
     }
 
@@ -70,13 +71,18 @@ final class PublicTrackingObserver implements TrackingObserverInterface
             ? 0
             : $this->delayReports->getActiveDelayMinutesForTrip($event->tripId);
 
-        $etaSnapshot = $this->etaCalculator->buildEtaSnapshot(
+        // Structural Decorator Pattern: dynamically layer active delay adjustments onto baseline segment ETAs
+        $calculator = $activeDelayMinutes > 0
+            ? new DelayAdjustedEtaDecorator($this->etaCalculator, $activeDelayMinutes)
+            : $this->etaCalculator;
+
+        $etaSnapshot = $calculator->buildEtaSnapshot(
             $stops,
             $segments,
             $anchorTime,
             $anchorSequence,
             $recordedByTerminal,
-            $activeDelayMinutes
+            0
         );
 
         $this->publicFeed->syncTrip($event->tripId, $etaSnapshot);
