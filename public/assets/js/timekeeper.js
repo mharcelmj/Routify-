@@ -336,6 +336,7 @@ async function loadQueue({ silent = false } = {}) {
             fetchFeed(dateVal || todayLocalDate()).catch(() => []),
         ]);
         queueTrips = res?.data?.trips || [];
+        tripBackIssues = res?.data?.trip_back_issues || [];
         feedMap = feedIndex(feed);
         $('badge-queue-count').textContent = String(queueTrips.length);
         renderHeadChips();
@@ -367,6 +368,8 @@ function isVisibleHere(t) {
 function tripGroup(t) {
     if (isFinished(t)) return 'done';
     if (t.recorded_arrival && !t.recorded_departure && !t.checkpoint.is_destination) return 'here';
+    // Trip back: the bus came in on its trip out and is waiting here to leave.
+    if (t.bus_arrived_at && !t.recorded_departure && t.allowed_actions.includes('departure')) return 'here';
     if (t.allowed_actions.includes('arrival') || t.allowed_actions.includes('departure')) return 'next';
     return 'done';
 }
@@ -387,8 +390,17 @@ function renderStats() {
     ].join('');
 }
 
+let tripBackIssues = [];
+
+/** Buses that finished their trip here but whose trip back could not be set up (with the reason). */
+function tripBackIssuesNote() {
+    if (!tripBackIssues.length) return '';
+    return `<div class="rt-callout is-warning mb-3"><i class="bi bi-exclamation-triangle"></i><div><strong>Could not set up the trip back for ${tripBackIssues.length === 1 ? 'a bus' : `${tripBackIssues.length} buses`}.</strong> Ask the admin to check:<ul class="mb-0 mt-1">${tripBackIssues.map((m) => `<li>${escapeHtml(m)}</li>`).join('')}</ul></div></div>`;
+}
+
 function renderQueue() {
     const root = $('queue-list');
+    const issues = tripBackIssuesNote();
     const visible = queueTrips.filter(isVisibleHere);
     const hidden = queueTrips.filter((t) => !isVisibleHere(t) && !isFinished(t));
     const prevNames = [...new Set(hidden.map((t) => t.previous_checkpoint?.terminal_name).filter(Boolean))];
@@ -396,11 +408,11 @@ function renderQueue() {
         ? `<div class="rt-callout is-info"><i class="bi bi-hourglass-split"></i><div><strong>${hidden.length} more ${hidden.length === 1 ? 'bus is' : 'buses are'} on the way.</strong> ${hidden.length === 1 ? 'It appears' : 'They appear'} here once the ${escapeHtml(prevNames.join(' / ') || 'previous')} timekeeper logs ${hidden.length === 1 ? 'its' : 'their'} departure.</div></div>`
         : '';
     if (visible.length === 0 && queueTrips.length > 0) {
-        root.innerHTML = hiddenNote || `<div class="rt-card">${emptyState({ icon: 'bi-check2-all', title: 'Nothing to log right now', text: 'No bus is heading to your terminal yet.' })}</div>`;
+        root.innerHTML = issues + (hiddenNote || `<div class="rt-card">${emptyState({ icon: 'bi-check2-all', title: 'Nothing to log right now', text: 'No bus is heading to your terminal yet.' })}</div>`);
         return;
     }
     if (queueTrips.length === 0) {
-        root.innerHTML = `<div class="rt-card">${emptyState({
+        root.innerHTML = issues + `<div class="rt-card">${emptyState({
             icon: 'bi-calendar-x',
             title: 'No trips through your terminal',
             text: $('tk-status').value ? 'No trips match this status filter for the selected date.' : 'No trips are scheduled through your checkpoint for this date.',
@@ -414,7 +426,7 @@ function renderQueue() {
         { key: 'done', title: 'Passed or finished', icon: 'bi-check2-all', hint: '' },
     ];
 
-    root.innerHTML = groups.map((g) => {
+    root.innerHTML = issues + groups.map((g) => {
         let trips = visible.filter((t) => tripGroup(t) === g.key);
         if (g.key === 'next') trips = [...trips].sort((a, b) => dueKey(a) - dueKey(b));
         if (trips.length === 0) return '';

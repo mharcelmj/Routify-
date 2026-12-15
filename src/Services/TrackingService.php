@@ -68,6 +68,8 @@ final class TrackingService
         }
 
         $date = $operatingDate ?? date('Y-m-d');
+        // Buses that finished their trip out here get their trip back right away.
+        $tripBackIssues = $this->shifts !== null ? $this->shifts->ensureTripBacksAt($actor, $terminalId, $date) : [];
         $trips = $this->trackingUpdates->listTerminalQueue($terminalId, $date, $statusFilter);
 
         return [
@@ -80,6 +82,7 @@ final class TrackingService
             'operating_date' => $date,
             'trip_count' => count($trips),
             'trips' => $trips,
+            'trip_back_issues' => $tripBackIssues,
         ];
     }
 

@@ -59,6 +59,47 @@ final class ShiftService
         }
     }
 
+    /**
+     * Makes sure every bus that finished its trip out at $terminalId on $date has its trip back,
+     * right now (called when the timekeeper's list loads).
+     *
+     * @return list<string> one line per bus whose trip back could not be set up, with the reason
+     */
+    public function ensureTripBacksAt(AuthContext $actor, string $terminalId, string $date): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT t.id, t.trip_code, b.bus_number
+             FROM public.trips t
+             JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+             JOIN public.buses b ON b.id = d.bus_id
+             WHERE d.operating_date = :d
+               AND t.status = 'completed'
+               AND (SELECT rt.terminal_id FROM public.route_terminals rt WHERE rt.route_id = t.route_id
+                    ORDER BY rt.sequence_order DESC LIMIT 1) = CAST(:terminal AS UUID)
+               AND NOT EXISTS (
+                   SELECT 1 FROM public.trips o
+                   WHERE o.daily_dispatch_id = t.daily_dispatch_id AND o.id <> t.id AND o.status <> 'cancelled'
+                     AND o.scheduled_departure > t.scheduled_departure
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM public.trips o
+                   WHERE o.daily_dispatch_id = t.daily_dispatch_id AND o.id <> t.id AND o.status <> 'cancelled'
+                     AND o.scheduled_departure < t.scheduled_departure
+               )"
+        );
+        $stmt->execute([':d' => $date, ':terminal' => $terminalId]);
+        $problems = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            try {
+                $this->handleCompletion($actor, (string) $row['id']);
+            } catch (Throwable $e) {
+                $problems[] = sprintf('Bus %s (%s): %s', $row['bus_number'], $row['trip_code'], $e->getMessage());
+                error_log('[shift] ' . $e->getMessage());
+            }
+        }
+        return $problems;
+    }
+
     private function handleCompletion(AuthContext $actor, string $tripId): void
     {
         $trip = $this->trips->findById($tripId);
@@ -127,10 +168,12 @@ final class ShiftService
         $driverId = $trip['primary_driver']['id'] ?? null;
         $slot = $this->queueSlot($origin, $date, $ready, null);
         if ($slot->format('Y-m-d') !== $date) {
-            $this->activityLogs->record($actor->id, 'shift.no_return', 'trip', $tripId, sprintf('Bus %s arrived too late for a trip back today.', $bus), null, null, null);
-            return;
+            // Late in the day: still give the bus its trip back (the timekeeper can send it off
+            // as soon as it is there); its planned time is the last minute of the day.
+            $slot = new DateTimeImmutable($date . ' 23:59', $tz);
+        } else {
+            $this->makeRoomAfter($actor, $origin, $date, $slot, null);
         }
-        $this->makeRoomAfter($actor, $origin, $date, $slot, null);
         $created = $this->tripService->create($actor, [
             'daily_dispatch_id' => (string) $trip['daily_dispatch_id'],
             'bus_id' => null,
