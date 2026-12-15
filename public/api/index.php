@@ -351,6 +351,7 @@ $router->group('/v1/admin', [$requireAuth, $requireAdmin, $requireCsrf], static 
     $r->get('/timetable', static fn(Request $req) => $get('timetable_controller')->index($req));
     $r->post('/timetable', static fn(Request $req) => $get('timetable_controller')->store($req));
     $r->post('/timetable/rebuild', static fn(Request $req) => $get('timetable_controller')->rebuild($req));
+    $r->post('/timetable/new-day', static fn(Request $req) => $get('timetable_controller')->newDay($req));
     $r->put('/timetable/{id}', static fn(Request $req) => $get('timetable_controller')->update($req));
     $r->delete('/timetable/{id}', static fn(Request $req) => $get('timetable_controller')->destroy($req));
     $r->get('/buses', static fn(Request $req) => $get('bus_controller')->index($req));

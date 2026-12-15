@@ -441,6 +441,64 @@ final class DailyScheduleService
     }
 
     /**
+     * Starts today over (for demos): removes all of today's trips and their check-ins, then
+     * creates the day again from the default timetable, so every bus is back at its starting
+     * terminal and the timekeepers can send it off. With $startNow the whole day is moved so the
+     * first buses leave now (trips that would then run past midnight are left out).
+     *
+     * @return array{removed: int, cancelled: int, created: int, skipped: int, shift_minutes: int}
+     */
+    public function startNewDay(AuthContext $actor, bool $startNow): array
+    {
+        $this->ensureTimetable();
+        $tz = $this->tz();
+        $now = new DateTimeImmutable('now', $tz);
+        $date = $now->format('Y-m-d');
+        $this->deadline = 0.0;
+
+        $cleared = $this->clearDate($actor, $date, true);
+
+        $plan = $this->templatePlan($date);
+        $shift = 0;
+        $skipped = 0;
+        if ($startNow && $plan !== []) {
+            $first = min(array_map(static fn(array $l): int => $l['start']->getTimestamp(), $plan));
+            $target = (int) (ceil($now->getTimestamp() / 300) * 300); // next 5 minutes
+            $shift = intdiv($target - $first, 60);
+            $kept = [];
+            foreach ($plan as $leg) {
+                $leg['start'] = $leg['start']->modify(($shift >= 0 ? '+' : '') . $shift . ' minutes');
+                if ($leg['start']->format('Y-m-d') !== $date) {
+                    $skipped++;
+                    continue;
+                }
+                $kept[] = $leg;
+            }
+            $plan = $kept;
+        }
+
+        // The day now belongs to this reset: the automatic fill must not add to it.
+        foreach ([self::LOG_ACTION, self::DONE_ACTION] as $action) {
+            if (!$this->dayLogged($action, $date)) {
+                $this->activityLogs->record($actor->id, $action, 'daily_schedule', $this->dayUuid($date), "Daily timetable for {$date}.", null, ['operating_date' => $date], null);
+            }
+        }
+        $this->scheduleDay($actor, $date, $plan);
+        $created = $this->timetableTripCount($date);
+
+        $this->activityLogs->record($actor->id, 'daily_schedule.new_day', 'daily_schedule', $this->dayUuid($date), sprintf(
+            'Started %s over from the default timetable%s: removed %d trip(s)%s, created %d.',
+            $date,
+            $startNow ? sprintf(' with the first buses leaving at %s', $plan !== [] ? min(array_map(static fn(array $l): string => $l['start']->format('H:i'), $plan)) : '-') : '',
+            $cleared['removed'],
+            $cleared['cancelled'] > 0 ? sprintf(' (%d with corrections were cancelled instead)', $cleared['cancelled']) : '',
+            $created
+        ), null, null, null);
+
+        return ['removed' => $cleared['removed'], 'cancelled' => $cleared['cancelled'], 'created' => $created, 'skipped' => $skipped, 'shift_minutes' => $shift];
+    }
+
+    /**
      * The day's trips from the default timetable, in time order. A bus's second departure is
      * its trip back, created only if its trip out was.
      *
@@ -883,11 +941,15 @@ final class DailyScheduleService
      * own; one that the database will not let go of (e.g. append-only correction history) is
      * cancelled instead, so it no longer holds its bus.
      */
-    private function clearDate(AuthContext $actor, string $date): void
+    private function clearDate(AuthContext $actor, string $date, bool $all = false): array
     {
-        $stmt = $this->db->prepare(
-            "SELECT t.id FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
-             WHERE d.operating_date = :d AND t.status <> 'cancelled' AND (d.remarks IS NULL OR d.remarks NOT LIKE :m)"
+        $stmt = $this->db->prepare($all
+            ? "SELECT t.id FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+               WHERE d.operating_date = :d AND :m <> ''
+                 AND NOT (t.status = 'cancelled' AND EXISTS (SELECT 1 FROM public.tracking_update_revisions v
+                          JOIN public.tracking_updates u ON u.id = v.tracking_update_id WHERE u.trip_id = t.id))"
+            : "SELECT t.id FROM public.trips t JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+               WHERE d.operating_date = :d AND t.status <> 'cancelled' AND (d.remarks IS NULL OR d.remarks NOT LIKE :m)"
         );
         $stmt->execute([':d' => $date, ':m' => self::REMARKS . '%']);
         $tripIds = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
@@ -923,8 +985,9 @@ final class DailyScheduleService
         }
 
         // Free the buses: remove the day's hand-made dispatches (or cancel those that still hold trips).
-        $disp = $this->db->prepare(
-            "SELECT id FROM public.daily_dispatches WHERE operating_date = :d AND status <> 'cancelled' AND (remarks IS NULL OR remarks NOT LIKE :m)"
+        $disp = $this->db->prepare($all
+            ? "SELECT id FROM public.daily_dispatches WHERE operating_date = :d AND status <> 'cancelled' AND :m <> ''"
+            : "SELECT id FROM public.daily_dispatches WHERE operating_date = :d AND status <> 'cancelled' AND (remarks IS NULL OR remarks NOT LIKE :m)"
         );
         $disp->execute([':d' => $date, ':m' => self::REMARKS . '%']);
         foreach ($disp->fetchAll(PDO::FETCH_COLUMN) as $dispatchId) {
@@ -940,6 +1003,9 @@ final class DailyScheduleService
             }
         }
 
+        if ($all) {
+            return ['removed' => $removed, 'cancelled' => $cancelled];
+        }
         $this->activityLogs->record(
             $actor->id,
             'daily_schedule.replaced_day',
@@ -950,6 +1016,7 @@ final class DailyScheduleService
             null,
             null
         );
+        return ['removed' => $removed, 'cancelled' => $cancelled];
     }
 
     /** Fills in travel times that an admin has not configured yet (configured values are kept). */
