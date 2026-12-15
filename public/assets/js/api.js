@@ -12,6 +12,12 @@ const API_BASE = (() => {
 })();
 
 let csrfToken = null;
+let timeRulesOn = false;
+
+/** Server's TIME_RULES switch (1-hour spacing, 15-min early lock, 1:30 turnaround). */
+export function timeRulesEnabled() {
+    return timeRulesOn;
+}
 
 export function setCsrfToken(token) {
     if (typeof token === 'string' && token.length > 0) {
@@ -93,6 +99,7 @@ export async function fetchCurrentUser() {
     if (res?.data?.csrf_token) {
         setCsrfToken(res.data.csrf_token);
     }
+    timeRulesOn = res?.data?.time_rules === true;
     return res.data.user;
 }
 

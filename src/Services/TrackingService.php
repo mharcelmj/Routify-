@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Auth\AuthContext;
 use App\Config\Database;
 use App\Core\HttpException;
+use App\Core\TimeRules;
 use App\Patterns\Observer\TrackingEvent;
 use App\Patterns\Observer\TrackingSubject;
 use App\Patterns\State\TripStateContext;
@@ -68,6 +69,8 @@ final class TrackingService
         }
 
         $date = $operatingDate ?? date('Y-m-d');
+        // Buses that finished their trip out here get their trip back right away.
+        $tripBackIssues = $this->shifts !== null ? $this->shifts->ensureTripBacksAt($actor, $terminalId, $date) : [];
         $trips = $this->trackingUpdates->listTerminalQueue($terminalId, $date, $statusFilter);
 
         return [
@@ -80,6 +83,8 @@ final class TrackingService
             'operating_date' => $date,
             'trip_count' => count($trips),
             'trips' => $trips,
+            'trip_back_issues' => $tripBackIssues,
+            'time_rules' => TimeRules::enabled(),
         ];
     }
 
@@ -294,7 +299,7 @@ final class TrackingService
         // cannot leave in another trip's slot (departures from a terminal are 1 hour apart).
         // Leaving late is allowed; the delay shows from actual vs scheduled departure.
         // A trip back may leave as soon as the bus has come in on its trip out.
-        if ($isOrigin && $eventType === 'departure' && !$this->busAlreadyHere($trip)) {
+        if ($isOrigin && $eventType === 'departure' && TimeRules::enabled() && !$this->busAlreadyHere($trip)) {
             $scheduledDt = new DateTimeImmutable((string) $trip['scheduled_departure'], $tz);
             $earliest = $scheduledDt->modify(sprintf('-%d minutes', self::EARLY_DEPARTURE_MINUTES));
             if ($eventDt < $earliest) {

@@ -161,6 +161,12 @@ function bindFormsAndControls() {
     bindTabs($('tk-tabs'));
 
     $('queue-list').addEventListener('click', (e) => {
+        const dir = e.target.closest('[data-dir]');
+        if (dir) {
+            selectDirection(dir.getAttribute('data-dir'));
+            if (dir.hasAttribute('data-scroll')) $('queue-list').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+        }
         const btn = e.target.closest('[data-action]');
         if (btn) handleQueueAction(btn);
     });
@@ -199,6 +205,10 @@ function bindFormsAndControls() {
                 recordModal.hide();
                 showToast(res.message || (eventType === 'arrival' ? 'Arrival logged.' : 'Departure logged.'));
                 await refreshAll({ silent: true });
+                // Trip out finished here: the bus now waits in the other direction's tab.
+                const done = queueTrips.find((t) => t.trip_id === tripId);
+                const back = done ? tripBackOf(done) : null;
+                if (back) showToast(`Bus ${back.bus.bus_number} moved to ${routeLabel(back.route)}. It can depart from there.`);
             } catch (err) {
                 showToast(formatErrorDetails(err), 'danger');
             }
@@ -336,6 +346,8 @@ async function loadQueue({ silent = false } = {}) {
             fetchFeed(dateVal || todayLocalDate()).catch(() => []),
         ]);
         queueTrips = res?.data?.trips || [];
+        tripBackIssues = res?.data?.trip_back_issues || [];
+        timeRules = res?.data?.time_rules === true;
         feedMap = feedIndex(feed);
         $('badge-queue-count').textContent = String(queueTrips.length);
         renderHeadChips();
@@ -367,6 +379,8 @@ function isVisibleHere(t) {
 function tripGroup(t) {
     if (isFinished(t)) return 'done';
     if (t.recorded_arrival && !t.recorded_departure && !t.checkpoint.is_destination) return 'here';
+    // Trip back: the bus came in on its trip out and is waiting here to leave.
+    if (t.bus_arrived_at && !t.recorded_departure && t.allowed_actions.includes('departure')) return 'here';
     if (t.allowed_actions.includes('arrival') || t.allowed_actions.includes('departure')) return 'next';
     return 'done';
 }
@@ -387,20 +401,89 @@ function renderStats() {
     ].join('');
 }
 
+let tripBackIssues = [];
+/** Server's TIME_RULES switch: when off, a bus can be sent off at any time. */
+let timeRules = false;
+
+/** Buses that finished their trip here but whose trip back could not be set up (with the reason). */
+function tripBackIssuesNote() {
+    if (!tripBackIssues.length) return '';
+    return `<div class="rt-callout is-warning mb-3"><i class="bi bi-exclamation-triangle"></i><div><strong>Could not set up the trip back for ${tripBackIssues.length === 1 ? 'a bus' : `${tripBackIssues.length} buses`}.</strong> Ask the admin to check:<ul class="mb-0 mt-1">${tripBackIssues.map((m) => `<li>${escapeHtml(m)}</li>`).join('')}</ul></div></div>`;
+}
+
+/* Direction tabs: one per route through this terminal (e.g. Davao → Mati, Mati → Davao). */
+let selectedRouteId = null;
+
+function routeLabel(route) {
+    return String(route?.name || route?.route_code || 'Route').replace(/\s+to\s+/i, ' → ');
+}
+
+function routesInQueue() {
+    const seen = new Map();
+    queueTrips.forEach((t) => { if (t.route?.id && !seen.has(t.route.id)) seen.set(t.route.id, t.route); });
+    return [...seen.values()].sort((a, b) => String(a.route_code).localeCompare(String(b.route_code)));
+}
+
+function dirStorageKey() {
+    return `routify.tk.dir.${currentUser?.assigned_terminal?.code || ''}`;
+}
+
+/** Keeps the chosen direction; otherwise opens the one with a bus waiting here, else the first. */
+function pickDirection(routes) {
+    if (selectedRouteId && routes.some((r) => r.id === selectedRouteId)) return selectedRouteId;
+    const stored = localStorage.getItem(dirStorageKey());
+    if (stored && routes.some((r) => r.id === stored)) return (selectedRouteId = stored);
+    const busy = routes.find((r) => queueTrips.some((t) => t.route?.id === r.id && isVisibleHere(t) && tripGroup(t) === 'here'));
+    return (selectedRouteId = (busy || routes[0])?.id || null);
+}
+
+function selectDirection(routeId) {
+    selectedRouteId = routeId;
+    localStorage.setItem(dirStorageKey(), routeId);
+    renderQueue();
+}
+
+function directionTabs(routes) {
+    if (routes.length < 2) return '';
+    return `<div class="rt-seg is-block is-lg rt-tk-dirs mb-3" role="tablist" aria-label="Direction">${routes.map((r) => {
+        const mine = queueTrips.filter((t) => t.route?.id === r.id && isVisibleHere(t));
+        const open = mine.filter((t) => !isFinished(t)).length;
+        const here = mine.filter((t) => tripGroup(t) === 'here').length;
+        return `<button type="button" role="tab" data-dir="${escapeHtml(r.id)}" class="${r.id === selectedRouteId ? 'active' : ''}" aria-selected="${r.id === selectedRouteId}">
+            <i class="bi bi-signpost-split"></i>${escapeHtml(routeLabel(r))}
+            <span class="rt-count">${open}</span>${here ? `<span class="rt-tk-dir-here" title="${here} at your terminal">${here} here</span>` : ''}
+        </button>`;
+    }).join('')}</div>`;
+}
+
+/** The trip back of a bus whose trip ended here (it moved to the other direction). */
+function tripBackOf(t) {
+    if (t.status !== 'completed' || !t.checkpoint?.is_destination) return null;
+    return queueTrips.find((o) => o.trip_id !== t.trip_id && o.bus?.id === t.bus?.id && o.bus_arrived_at && o.status !== 'cancelled') || null;
+}
+
 function renderQueue() {
     const root = $('queue-list');
-    const visible = queueTrips.filter(isVisibleHere);
-    const hidden = queueTrips.filter((t) => !isVisibleHere(t) && !isFinished(t));
+    const allTrips = queueTrips;
+    const routes = routesInQueue();
+    const routeId = pickDirection(routes);
+    const tabs = directionTabs(routes);
+    // Everything below works on the selected direction only.
+    const queueTripsAll = allTrips;
+    const issues = tripBackIssuesNote() + tabs;
+    const inDir = routes.length < 2 ? queueTripsAll : queueTripsAll.filter((t) => t.route?.id === routeId);
+    const visible = inDir.filter(isVisibleHere);
+    const hidden = inDir.filter((t) => !isVisibleHere(t) && !isFinished(t));
     const prevNames = [...new Set(hidden.map((t) => t.previous_checkpoint?.terminal_name).filter(Boolean))];
     const hiddenNote = hidden.length
         ? `<div class="rt-callout is-info"><i class="bi bi-hourglass-split"></i><div><strong>${hidden.length} more ${hidden.length === 1 ? 'bus is' : 'buses are'} on the way.</strong> ${hidden.length === 1 ? 'It appears' : 'They appear'} here once the ${escapeHtml(prevNames.join(' / ') || 'previous')} timekeeper logs ${hidden.length === 1 ? 'its' : 'their'} departure.</div></div>`
         : '';
-    if (visible.length === 0 && queueTrips.length > 0) {
-        root.innerHTML = hiddenNote || `<div class="rt-card">${emptyState({ icon: 'bi-check2-all', title: 'Nothing to log right now', text: 'No bus is heading to your terminal yet.' })}</div>`;
+    if (visible.length === 0 && queueTripsAll.length > 0) {
+        root.innerHTML = issues + (hiddenNote || `<div class="rt-card">${emptyState({ icon: 'bi-check2-all', title: 'Nothing to log right now', text: 'No bus is heading to your terminal yet.' })}</div>`);
         return;
     }
-    if (queueTrips.length === 0) {
-        root.innerHTML = `<div class="rt-card">${emptyState({
+    if (queueTripsAll.length === 0) {
+        root.innerHTML = issues + `<div class="rt-card">${emptyState({
             icon: 'bi-calendar-x',
             title: 'No trips through your terminal',
             text: $('tk-status').value ? 'No trips match this status filter for the selected date.' : 'No trips are scheduled through your checkpoint for this date.',
@@ -414,7 +497,7 @@ function renderQueue() {
         { key: 'done', title: 'Passed or finished', icon: 'bi-check2-all', hint: '' },
     ];
 
-    root.innerHTML = groups.map((g) => {
+    root.innerHTML = issues + groups.map((g) => {
         let trips = visible.filter((t) => tripGroup(t) === g.key);
         if (g.key === 'next') trips = [...trips].sort((a, b) => dueKey(a) - dueKey(b));
         if (trips.length === 0) return '';
@@ -445,6 +528,15 @@ function undoableUpdate(t) {
     if (!u) return null;
     const ageMin = (Date.now() - new Date(u.recorded_at).getTime()) / 60000;
     return ageMin <= UNDO_WINDOW_MINUTES ? u : null;
+}
+
+/** On a trip that ended here: where the bus went next (its trip back, in the other tab). */
+function movedChip(t) {
+    const back = tripBackOf(t);
+    if (!back) return '';
+    const state = back.recorded_departure ? `left ${escapeHtml(formatTime(back.recorded_departure.event_time))}` : 'ready to depart';
+    return `<button type="button" class="rt-tk-moved" data-dir="${escapeHtml(back.route.id)}" data-scroll>
+        <i class="bi bi-arrow-left-right"></i>Now in <strong>${escapeHtml(routeLabel(back.route))}</strong> · ${state}<i class="bi bi-chevron-right"></i></button>`;
 }
 
 function loggedChip(update, label, trip) {
@@ -492,6 +584,7 @@ function earliestDeparture(t) {
 }
 
 function departureLocked(t) {
+    if (!timeRules) return false;
     // A trip back can leave as soon as the bus has come in on its trip out.
     if (t.bus_arrived_at) return false;
     return Boolean(t.checkpoint?.is_origin && t.allowed_actions.includes('departure') && Date.now() < earliestDeparture(t));
@@ -568,6 +661,7 @@ function renderTripCard(t) {
                     ${here || last}
                 </div>
                 ${logged ? `<div class="rt-tk-logged">${logged}</div>` : ''}
+                ${movedChip(t)}
             </div>
             <div class="rt-tk-side">
                 ${big.length ? `<div class="rt-tk-actions">${big.join('')}</div>` : ''}

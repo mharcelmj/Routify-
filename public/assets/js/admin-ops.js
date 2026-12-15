@@ -21,6 +21,7 @@ import {
     renderPlate,
     renderStatusBadge,
     showToast,
+    timeRulesEnabled,
     todayLocalDate,
     toLocalDateTimeInputValue,
 } from './api.js';
@@ -324,7 +325,9 @@ export function createAdminOpsModule(ctx) {
 
             // Suggest the next departure slot: 1 hour after the last trip on this route that day.
             const sameRoute = allDayTrips.filter((t) => t.route?.id === route?.id).map((t) => new Date(t.scheduled_departure).getTime()).sort((a, b) => a - b);
-            if (sameRoute.length) {
+            if (sameRoute.length && !timeRulesEnabled()) {
+                depHint.textContent = `Last ${routeArrowText(route)} trip leaves ${formatTime(new Date(sameRoute[sameRoute.length - 1]).toISOString())}.`;
+            } else if (sameRoute.length) {
                 const next = sameRoute[sameRoute.length - 1] + 60 * 60000;
                 const hhmm = formatTime(new Date(next).toISOString());
                 depHint.textContent = `Last ${routeArrowText(route)} trip leaves ${formatTime(new Date(sameRoute[sameRoute.length - 1]).toISOString())}. Trips leave 1 hour apart, so the next slot is ${hhmm}.`;
@@ -338,7 +341,7 @@ export function createAdminOpsModule(ctx) {
             // Departures from the same terminal must be at least 1 hour apart.
             depHint.classList.remove('text-danger');
             const chosen = day && depInput.value ? new Date(localDateTimeInputToIso(`${day}T${depInput.value}`)).getTime() : null;
-            const tooClose = chosen !== null ? sameRoute.find((t) => Math.abs(t - chosen) < 60 * 60000) : undefined;
+            const tooClose = chosen !== null && timeRulesEnabled() ? sameRoute.find((t) => Math.abs(t - chosen) < 60 * 60000) : undefined;
             if (tooClose !== undefined) {
                 depHint.textContent = `Another ${routeArrowText(route)} trip leaves at ${formatTime(new Date(tooClose).toISOString())}. Departures from the same terminal must be at least 1 hour apart.`;
                 depHint.classList.add('text-danger');

@@ -62,6 +62,7 @@ final class AuthController
             'user' => $user->toArray(),
             'csrf_token' => SessionManager::getCsrfToken(),
             'session' => SessionManager::getSessionMeta(),
+            'time_rules' => \App\Core\TimeRules::enabled(),
         ], 'Authenticated session active.');
     }
 
