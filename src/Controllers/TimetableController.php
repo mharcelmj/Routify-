@@ -25,6 +25,18 @@ final class TimetableController
         Response::ok($this->timetable->list(), 'Default timetable retrieved.');
     }
 
+    public function rebuild(Request $request): void
+    {
+        $result = $this->timetable->rebuild(AuthContext::requireCurrent());
+        Response::ok($result, 'Default timetable rebuilt from the available buses.');
+    }
+
+    public function newDay(Request $request): void
+    {
+        $startNow = (new Validator())->optionalBool($request->getBody(), 'start_now', true);
+        Response::ok($this->timetable->startNewDay(AuthContext::requireCurrent(), $startNow), 'Today was started over from the default timetable.');
+    }
+
     public function store(Request $request): void
     {
         $actor = AuthContext::requireCurrent();

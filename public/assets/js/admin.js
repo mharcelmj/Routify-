@@ -80,6 +80,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         onDataMutated: () => refreshNavBadges(),
         refreshNavBadges,
         openTripDrawer: (id) => modules.ops.openTripDrawer(id),
+        reloadSection: () => loadSection(currentSection, { silent: true }),
     };
 
     const overview = createOverviewModule(ctx);
