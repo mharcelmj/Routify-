@@ -258,7 +258,7 @@ export function createAdminOpsModule(ctx) {
                     </div>
                     <div>
                         <label class="form-label" for="trip-dep">Departure time</label>
-                        <input type="time" id="trip-dep" name="dep_time" class="form-control" value="08:00" required>
+                        <input type="time" id="trip-dep" name="dep_time" class="form-control" value="08:00" min="08:00" required>
                         <div class="form-text" id="trip-dep-hint"></div>
                     </div>
                     <div class="is-full">

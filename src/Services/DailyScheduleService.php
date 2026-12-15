@@ -24,7 +24,7 @@ use Throwable;
  * Keeps the operating day filled with a realistic timetable, automatically.
  *
  * - Once per day (the first time anyone uses the site that day) the day is planned as
- *   round trips: each bus and its driver make one trip out from 05:00 on and one trip back,
+ *   round trips: each bus and its driver make one trip out from 08:00 on and one trip back,
  *   which leaves the far end 1 h 30 min after the bus is due there. Departures from the same
  *   terminal are at least an hour apart. Trips an admin scheduled by hand are left alone, and
  *   their buses/drivers are not double-booked.
@@ -41,13 +41,16 @@ final class DailyScheduleService
 {
     public const REMARKS = 'Regular schedule';
 
-    private const FIRST_DEPARTURE = '05:00';
+    private const FIRST_DEPARTURE = TripService::EARLIEST_DEPARTURE;
     private const LAST_DEPARTURE = '17:00';
     /** Latest time a planned trip back may leave; fresh buses that could not make it back by then stay put. */
     private const LAST_RETURN = '19:00';
-    private const STOP_DWELL_MINUTES = 6;
     private const TICK_SECONDS = 60;
-    private const MINUTES_PER_KM = 1.5;
+    /** Default end-to-end trip time (Davao ↔ Mati), spread over the stops by distance. */
+    private const CORRIDOR_MINUTES = 240;
+    private const CORRIDOR_KM = 168;
+    /** The earlier default (1.5 min per km, rounded to 5 min); segments still on it move to the 4-hour default. */
+    private const OLD_MINUTES_PER_KM = 1.5;
     private const FALLBACK_SEGMENT_MINUTES = 25;
     private const LOG_ACTION = 'daily_schedule.generated';
     private const DONE_ACTION = 'daily_schedule.completed';
@@ -99,7 +102,7 @@ final class DailyScheduleService
     public function tick(bool $force = false, ?DateTimeImmutable $at = null): void
     {
         // With the automatic timetable off, only the trips-back catch-up runs.
-        $phases = self::enabled() ? ['fillDay', 'advanceDay', 'settleShifts'] : ['settleShifts'];
+        $phases = self::enabled() ? ['tripTimes', 'fillDay', 'advanceDay', 'settleShifts'] : ['tripTimes', 'settleShifts'];
 
         $stamp = sys_get_temp_dir() . '/routify-daily-schedule.stamp';
         if (!$force) {
@@ -124,6 +127,7 @@ final class DailyScheduleService
                     match ($phase) {
                         'fillDay' => $this->fillDay($actor, $today),
                         'advanceDay' => $this->advanceDay($actor, $today, $now),
+                        'tripTimes' => $this->applyTripTimeDefaults($actor),
                         default => $this->settleShifts($actor, $today),
                     };
                 } catch (Throwable $e) {
@@ -343,7 +347,7 @@ final class DailyScheduleService
             $routes[$routeId] = [
                 'origin' => (string) $route['stops'][0]['terminal_id'],
                 'dest' => (string) $route['stops'][count($route['stops']) - 1]['terminal_id'],
-                'minutes' => array_sum($route['minutes']) + self::STOP_DWELL_MINUTES * max(0, count($route['stops']) - 2),
+                'minutes' => array_sum($route['minutes']),
             ];
         }
         foreach ($routes as $id => $r) {
@@ -552,9 +556,12 @@ final class DailyScheduleService
         $leaveLate = mt_rand(0, 6);
         $travel = [];
         $dwell = [];
+        // Segment times include the stop at each terminal: split them into a short stop
+        // and the drive, with a little variation.
         for ($s = 2; $s <= $n; $s++) {
-            $travel[$s] = max(5, $route['minutes'][$s - 2] + mt_rand(-3, 6));
-            $dwell[$s] = mt_rand(3, 8);
+            $dwell[$s] = mt_rand(2, 5);
+            $stopBefore = $s >= 3 ? $dwell[$s - 1] : 0;
+            $travel[$s] = max(5, $route['minutes'][$s - 2] - $stopBefore + mt_rand(-2, 3));
         }
         $willBeDelayed = mt_rand(1, 5) === 1 && $n >= 4;
         $delayAfterSeq = max(2, intdiv($n, 2));
@@ -800,22 +807,43 @@ final class DailyScheduleService
     }
 
     /** Fills in travel times that an admin has not configured yet (configured values are kept). */
+    /** One-time switch to the 4-hour default trip time (runs once after this version is deployed). */
+    private function applyTripTimeDefaults(AuthContext $actor): void
+    {
+        if ($this->everLogged('daily_schedule.trip_time_default')) {
+            return;
+        }
+        $this->fillMissingSegmentTimes();
+        $this->activityLogs->record($actor->id, 'daily_schedule.trip_time_default', 'daily_schedule', null, 'Travel times not set by an admin now use the default 4-hour Davao ↔ Mati trip.', null, null, null);
+    }
+
+    /**
+     * Gives every segment without a travel time the default one (a 4-hour Davao ↔ Mati trip,
+     * spread by distance). Segments still on the earlier automatic default move to it too;
+     * times an admin set by hand are kept.
+     */
     private function fillMissingSegmentTimes(): void
     {
         $rows = $this->db->query(
-            'SELECT rs.id, f.code AS from_code, t.code AS to_code
+            'SELECT rs.id, rs.estimated_duration_minutes AS minutes, f.code AS from_code, t.code AS to_code
              FROM public.route_segments rs
              JOIN public.terminals f ON f.id = rs.from_terminal_id
-             JOIN public.terminals t ON t.id = rs.to_terminal_id
-             WHERE rs.estimated_duration_minutes IS NULL'
+             JOIN public.terminals t ON t.id = rs.to_terminal_id'
         )->fetchAll(PDO::FETCH_ASSOC);
-        $upd = $this->db->prepare('UPDATE public.route_segments SET estimated_duration_minutes = :m WHERE id = :id AND estimated_duration_minutes IS NULL');
+        $upd = $this->db->prepare('UPDATE public.route_segments SET estimated_duration_minutes = :m WHERE id = :id');
         foreach ($rows as $r) {
-            $upd->execute([':m' => $this->segmentEstimate((string) $r['from_code'], (string) $r['to_code']), ':id' => $r['id']]);
+            $from = (string) $r['from_code'];
+            $to = (string) $r['to_code'];
+            $current = $r['minutes'] !== null ? (int) $r['minutes'] : null;
+            $wanted = $this->segmentEstimate($from, $to);
+            if ($current === null || ($current === $this->oldSegmentEstimate($from, $to) && $current !== $wanted)) {
+                $upd->execute([':m' => $wanted, ':id' => $r['id']]);
+            }
         }
         $this->routeCache = [];
     }
 
+    /** Minutes between two terminals so that the whole corridor takes CORRIDOR_MINUTES. */
     private function segmentEstimate(string $fromCode, string $toCode): int
     {
         $a = self::KM_FROM_MATI[strtoupper($fromCode)] ?? null;
@@ -823,7 +851,19 @@ final class DailyScheduleService
         if ($a === null || $b === null || $a === $b) {
             return self::FALLBACK_SEGMENT_MINUTES;
         }
-        return max(10, (int) (round(abs($b - $a) * self::MINUTES_PER_KM / 5) * 5));
+        // Rounded along the corridor, so the segments add up to exactly the full trip time.
+        $at = static fn(int $km): int => (int) round($km * self::CORRIDOR_MINUTES / self::CORRIDOR_KM);
+        return abs($at($b) - $at($a));
+    }
+
+    private function oldSegmentEstimate(string $fromCode, string $toCode): ?int
+    {
+        $a = self::KM_FROM_MATI[strtoupper($fromCode)] ?? null;
+        $b = self::KM_FROM_MATI[strtoupper($toCode)] ?? null;
+        if ($a === null || $b === null || $a === $b) {
+            return null;
+        }
+        return max(10, (int) (round(abs($b - $a) * self::OLD_MINUTES_PER_KM / 5) * 5));
     }
 
     /** @return array{stops: list<array>, minutes: list<int>}|null */
