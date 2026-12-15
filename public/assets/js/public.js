@@ -31,6 +31,8 @@ import { fareBetween, hasFare, peso } from './fares.js';
 import {
     arrivalEstimate,
     checkpointGaps,
+    busStatus,
+    trackPosition,
     describeLastReport,
     originLateMinutes,
     hasPassedStop,
@@ -342,14 +344,23 @@ function renderResults() {
 
     els.more.innerHTML = gone.length === 0 ? '' : `
         <button type="button" class="rt-disclosure" id="btn-toggle-gone" aria-expanded="${state.showDeparted}">
-            <i class="bi bi-chevron-right"></i>${gone.length} bus${gone.length === 1 ? '' : 'es'} already left ${escapeHtml(board.name)} today
+            <i class="bi bi-chevron-right"></i>${gone.length} bus${gone.length === 1 ? '' : 'es'} already left ${escapeHtml(board.name)} today · on the road or arrived
         </button>
         <div class="rt-results mt-2" ${state.showDeparted ? '' : 'hidden'}>${gone.map((t) => busCard(t, board, dest, true)).join('')}</div>`;
-
     document.getElementById('btn-toggle-gone')?.addEventListener('click', () => {
         state.showDeparted = !state.showDeparted;
         renderResults();
     });
+    const otherDir = state.trips.filter((t) => t.route_code !== route.route_code && t.trip_status !== 'cancelled').length;
+    if (otherDir > 0) {
+        els.more.insertAdjacentHTML('beforeend', `
+        <button type="button" class="rt-other-dir mt-3" id="btn-other-dir">
+            <i class="bi bi-arrow-left-right"></i>
+            <span>${otherDir} more bus${otherDir === 1 ? '' : 'es'} going ${escapeHtml(dest.name)} → ${escapeHtml(board.name)} today</span>
+            <strong>Show</strong>
+        </button>`);
+        document.getElementById('btn-other-dir').addEventListener('click', () => { els.swap.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    }
     document.querySelectorAll('[data-trip]').forEach((el) => el.addEventListener('click', () => openTrip(el.getAttribute('data-trip'))));
 }
 
@@ -361,6 +372,42 @@ function timeLabel(kind, event, stopName, isDest) {
     return isDest ? `${stopName} · no estimate yet` : `${stopName} · no estimate yet`;
 }
 
+/** Always-visible status row: what the bus did last, where, when, and where it goes next. */
+function statusRow(t) {
+    const b = busStatus(t);
+    const time = b.time ? formatTime(b.time) : '';
+    const ago = b.time && ['Departed', 'Arrived'].includes(b.label) ? ` <span class="rt-subtle">(${escapeHtml(formatRelative(b.time))})</span>` : '';
+    const lines = [];
+    if (b.label === 'Cancelled') {
+        lines.push('This trip is cancelled. Tap for details.');
+    } else {
+        lines.push(`<strong>${escapeHtml(b.where || '')}</strong>${time ? ` · ${escapeHtml(b.timeLabel)} ${escapeHtml(time)}${ago}` : ''}`);
+    }
+    const next = b.next ? `<i class="bi bi-arrow-right-short"></i>Next: <strong>${escapeHtml(b.next)}</strong>${b.nextTime ? ` ~${escapeHtml(formatTime(b.nextTime))}` : ''}` : '';
+    const stop = b.total && b.stop ? `Stop ${b.stop} of ${b.total}` : '';
+    const late = originLateMinutes(t);
+    return `
+        <div class="rt-bus-status is-${b.tone}">
+            <span class="rt-bus-status-pill"><i class="bi ${b.icon}"></i>${escapeHtml(b.label)}${b.delayed && b.label !== 'Cancelled' ? ' · Delayed' : ''}</span>
+            <div class="rt-bus-status-main">${lines.join('')}</div>
+            ${next || stop || late ? `<div class="rt-bus-status-sub">${[next, stop ? escapeHtml(stop) : '', late && b.label !== 'Waiting to depart' ? `<span class="rt-late">Left ${escapeHtml(formatDuration(late))} late</span>` : ''].filter(Boolean).join('<span class="rt-dot-sep">·</span>')}</div>` : ''}
+        </div>`;
+}
+
+/** Stop-to-stop line with a bus marker at its live position (moves as check-ins arrive). */
+function liveTrack(t, legs) {
+    const snap = snapshotOf(t);
+    const b = busStatus(t);
+    const pos = trackPosition(t);
+    const moving = b.label === 'Departed';
+    return `
+        <div class="rt-track${moving ? ' is-moving' : ''}" aria-hidden="true">
+            <div class="rt-legs">${legs.map((c) => `<span class="${c}"></span>`).join('')}</div>
+            ${b.label === 'Cancelled' ? '' : `<span class="rt-track-bus is-${b.tone}" style="left:${pos.toFixed(1)}%"><i class="bi bi-bus-front-fill"></i></span>`}
+        </div>
+        <div class="rt-track-ends"><span>${escapeHtml(snap[0]?.terminal_name || '')}</span><span>${escapeHtml(snap[snap.length - 1]?.terminal_name || '')}</span></div>`;
+}
+
 function busCard(t, board, dest, compact = false) {
     const plate = t.plate_number || state.plates.get(t.trip_id);
     const st = passengerStatus(t, board.sequence_order);
@@ -369,9 +416,6 @@ function busCard(t, board, dest, compact = false) {
     const dur = atBoard.time && atDest.time ? minutesBetween(atBoard.time, atDest.time) : null;
     const legs = legStates(t, [board.sequence_order, dest.sequence_order]);
     const isCancelled = t.trip_status === 'cancelled';
-    const delayed = t.trip_status === 'delayed';
-    const report = describeLastReport(t, formatTime);
-    const r = lastReport(t);
     const fare = fareBetween(board.code, dest.code, t.bus_type);
 
     return `
@@ -381,8 +425,8 @@ function busCard(t, board, dest, compact = false) {
                 ${renderPlate(plate)}
                 ${renderBusTypeBadge(t.bus_type)}
                 ${fare ? `<span class="rt-fare-chip" title="Estimated fare ${escapeHtml(board.name)} to ${escapeHtml(dest.name)}">${escapeHtml(peso(fare.regular))}</span>` : ''}
-                ${renderStatusBadge(st, 'public')}
             </div>
+            ${statusRow(t)}
             ${compact ? '' : `
             <div class="rt-bus-times">
                 <div>
@@ -394,12 +438,9 @@ function busCard(t, board, dest, compact = false) {
                     <div class="rt-bus-time">${atDest.time ? escapeHtml(formatTime(atDest.time)) : '—'}</div>
                     <div class="rt-bus-time-lbl">${escapeHtml(timeLabel(atDest.kind, atDest.event, dest.name, true))}</div>
                 </div>
-            </div>
-            <div class="rt-legs" aria-hidden="true">${legs.map((c) => `<span class="${c}"></span>`).join('')}</div>`}
-            <div class="rt-bus-foot${delayed ? ' is-delayed' : ''}">
-                <i class="bi ${isCancelled ? 'bi-x-circle' : (delayed ? 'bi-exclamation-triangle' : (r.phase === 'not_departed' ? 'bi-clock' : 'bi-geo-alt'))}"></i>
-                <span class="rt-truncate">${isCancelled ? 'This trip is cancelled. Tap for details.' : `${escapeHtml(report)}${r.eventTime && r.phase !== 'not_departed' ? ` · <span class="rt-subtle">${escapeHtml(formatRelative(r.eventTime))}</span>` : ''}`}</span>
-            </div>
+            </div>`}
+            ${liveTrack(t, legs)}
+            <div class="rt-bus-more"><span>Full details &amp; timeline</span><i class="bi bi-chevron-right"></i></div>
         </button>`;
 }
 

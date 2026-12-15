@@ -690,6 +690,26 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
 .rt-legs > span.is-trip { background: var(--rt-brand-100); }
 .rt-legs > span.is-trip.is-done { background: var(--rt-success-500); }
 .rt-legs > span.is-dim { opacity: 0.45; }
+.rt-legs > span.is-enroute { background: repeating-linear-gradient(90deg, var(--rt-success-500) 0 6px, #bfe8cf 6px 12px); background-size: 24px 100%; animation: rt-enroute 1s linear infinite; }
+.rt-legs > span.is-enroute.is-delayed { background: repeating-linear-gradient(90deg, var(--rt-warning-500) 0 6px, #fde3b0 6px 12px); background-size: 24px 100%; }
+@keyframes rt-enroute { from { background-position: 0 0; } to { background-position: 24px 0; } }
+@media (prefers-reduced-motion: reduce) { .rt-legs > span.is-enroute { animation: none; } }
+
+/* Live track on bus cards */
+.rt-track { position: relative; margin-top: 1.15rem; }
+.rt-track .rt-legs > span { height: 6px; }
+.rt-track-bus { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; color: #fff; background: #64748b; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25); transition: left 0.6s ease; }
+.rt-track-bus.is-moving { background: #16a34a; }
+.rt-track-bus.is-arrived { background: #2563eb; }
+.rt-track-bus.is-warning { background: #d97706; }
+.rt-track-bus.is-done { background: #14532d; }
+.rt-track.is-moving .rt-track-bus::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid rgba(22, 163, 74, 0.45); animation: rt-pulse 1.6s ease-out infinite; }
+@keyframes rt-pulse { from { transform: scale(0.8); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .rt-track.is-moving .rt-track-bus::after { animation: none; } }
+.rt-track-ends { display: flex; justify-content: space-between; margin-top: 0.4rem; font-size: 0.72rem; color: var(--rt-subtle); font-weight: 600; }
+.rt-bus-more { margin-top: 0.65rem; padding-top: 0.6rem; border-top: 1px solid var(--rt-border); display: flex; justify-content: space-between; align-items: center; font-size: 0.8125rem; font-weight: 600; color: var(--rt-brand-600, #ea580c); }
+.rt-bus-card:hover .rt-bus-more i { transform: translateX(3px); }
+.rt-bus-more i { transition: transform 0.15s ease; }
 
 /* ---------------------------------------------------------------------------
    Journey timeline
@@ -1239,6 +1259,27 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
 /* Results */
 .rt-results-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; padding: 0 0.15rem; }
 .rt-results-head h2 { font-size: 1rem; font-weight: 700; margin: 0; }
+.rt-results-sub { font-size: 0.875rem; font-weight: 700; color: var(--rt-muted); margin: 0; }
+
+/* Bus status row: last check-in, time and next stop, always visible on the card */
+.rt-bus-status { margin-top: 0.7rem; padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: var(--rt-surface-2, #f4f6f9); border: 1px solid var(--rt-border); display: grid; gap: 0.3rem; text-align: left; }
+.rt-bus-status-pill { justify-self: start; display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; padding: 0.2rem 0.55rem; border-radius: 999px; background: #e7ebf1; color: #475569; }
+.rt-bus-status-main { font-size: 0.9375rem; color: var(--rt-ink); line-height: 1.35; }
+.rt-bus-status-main strong { font-weight: 700; }
+.rt-bus-status-sub { font-size: 0.8rem; color: var(--rt-muted); display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.35rem; }
+.rt-bus-status-sub strong { color: var(--rt-ink); font-weight: 600; }
+.rt-bus-status-sub .bi { font-size: 1rem; vertical-align: -2px; }
+.rt-dot-sep { color: var(--rt-subtle); }
+.rt-late { color: #b45309; font-weight: 600; }
+.rt-bus-status.is-moving { background: #ecfdf3; border-color: #bbf0cf; }
+.rt-bus-status.is-moving .rt-bus-status-pill { background: #16a34a; color: #fff; }
+.rt-bus-status.is-arrived { background: #eff6ff; border-color: #c7dcfb; }
+.rt-bus-status.is-arrived .rt-bus-status-pill { background: #2563eb; color: #fff; }
+.rt-bus-status.is-warning { background: #fff8eb; border-color: #fbdca2; }
+.rt-bus-status.is-warning .rt-bus-status-pill { background: #d97706; color: #fff; }
+.rt-bus-status.is-done .rt-bus-status-pill { background: #14532d; color: #fff; }
+.rt-bus-status.is-danger { background: #fef2f2; border-color: #fbcaca; }
+.rt-bus-status.is-danger .rt-bus-status-pill { background: #dc2626; color: #fff; }
 .rt-results { display: flex; flex-direction: column; gap: 0.75rem; }
 .rt-bus-card {
     background: #fff;
@@ -1761,3 +1802,13 @@ select.rt-dd-native {
 .rt-fare-table tbody th { font-weight: 600; color: var(--rt-ink); }
 .rt-fare-table tr.is-mine > * { background: rgba(240, 115, 32, 0.08); }
 .rt-success-text { color: var(--rt-success); font-weight: 600; }
+
+/* Hint that more buses run in the other direction */
+.rt-other-dir {
+    width: 100%; display: flex; align-items: center; gap: .6rem;
+    padding: .75rem 1rem; border: 1px dashed #cbd5e1; border-radius: 12px;
+    background: #fff; color: #334155; font-size: .9rem; text-align: left;
+}
+.rt-other-dir span { flex: 1; }
+.rt-other-dir strong { color: #ea580c; }
+.rt-other-dir:hover { border-color: #ea580c; }

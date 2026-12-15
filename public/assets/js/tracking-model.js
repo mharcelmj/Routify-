@@ -164,6 +164,41 @@ export function passengerStatus(row, boardSeq) {
     return latest === 1 ? 'departed' : 'in_transit';
 }
 
+/**
+ * Everything a passenger needs at a glance, without opening the trip:
+ * { tone, icon, label, where, time, timeLabel, next, nextTime, stop, total, delayed }
+ *  - label: Waiting to depart | Departed | Arrived | Completed | Cancelled
+ *  - where/time: the terminal of the last check-in and when it happened
+ *  - next/nextTime: the next terminal and its estimated arrival
+ */
+export function busStatus(row) {
+    const r = lastReport(row);
+    const snap = snapshotOf(row);
+    const total = snap.length;
+    const delayed = row?.trip_status === 'delayed';
+    const next = nextCheckpoint(row);
+    const base = { stop: r.seq || 0, total, delayed, next: null, nextTime: null };
+    const withNext = (o) => ({
+        ...o,
+        next: next && next.sequence_order !== r.seq ? next.terminal_name : null,
+        nextTime: next && next.sequence_order !== r.seq ? next.estimated_arrival : null,
+    });
+    switch (r.phase) {
+        case 'cancelled':
+            return { ...base, tone: 'danger', icon: 'bi-x-circle', label: 'Cancelled', where: originName(row), time: null, timeLabel: '' };
+        case 'finished': {
+            const last = snap[snap.length - 1];
+            return { ...base, stop: total, tone: 'done', icon: 'bi-flag-fill', label: 'Completed', where: destinationName(row), time: last?.actual_arrival || r.eventTime, timeLabel: 'Arrived' };
+        }
+        case 'not_departed':
+            return { ...base, tone: delayed ? 'warning' : 'neutral', icon: 'bi-clock', label: 'Waiting to depart', where: originName(row), time: row?.scheduled_departure, timeLabel: 'Leaves' };
+        case 'left_terminal':
+            return withNext({ ...base, tone: delayed ? 'warning' : 'moving', icon: 'bi-box-arrow-up-right', label: 'Departed', where: r.terminalName, time: r.eventTime, timeLabel: 'Left' });
+        default:
+            return withNext({ ...base, tone: delayed ? 'warning' : 'arrived', icon: 'bi-geo-alt-fill', label: 'Arrived', where: r.terminalName, time: r.eventTime, timeLabel: 'Arrived' });
+    }
+}
+
 /** Progress legs (one per segment) for a compact progress bar. */
 export function legStates(row, highlight = null) {
     const s = snapshotOf(row);
@@ -175,12 +210,26 @@ export function legStates(row, highlight = null) {
         let state = '';
         if (row?.trip_status === 'completed') state = 'is-done';
         else if (i < latest) state = s[i]?.status === 'skipped' || s[i - 1]?.status === 'skipped' ? 'is-gap' : 'is-done';
-        else if (i === latest && r.phase === 'left_terminal') state = row?.trip_status === 'delayed' ? 'is-delayed' : 'is-done';
+        else if (i === latest && r.phase === 'left_terminal') state = row?.trip_status === 'delayed' ? 'is-delayed is-enroute' : 'is-enroute';
         if (highlight && (i < highlight[0] || i >= highlight[1]) && !state) state = 'is-dim';
         else if (highlight && i >= highlight[0] && i < highlight[1]) state = `${state} is-trip`;
         legs.push(state.trim());
     }
     return legs;
+}
+
+/**
+ * Where to draw the bus on a stop-to-stop progress line, as a percentage (0 = first stop,
+ * 100 = last stop). Between two stops after a departure, at a stop after an arrival.
+ */
+export function trackPosition(row) {
+    const n = snapshotOf(row).length;
+    if (n < 2) return 0;
+    const r = lastReport(row);
+    if (r.phase === 'finished') return 100;
+    if (!r.seq || r.phase === 'not_departed' || r.phase === 'cancelled') return 0;
+    const at = r.seq - 1 + (r.phase === 'left_terminal' ? 0.5 : 0);
+    return Math.min(100, Math.max(0, (at / (n - 1)) * 100));
 }
 
 /**
