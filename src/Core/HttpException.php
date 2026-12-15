@@ -89,6 +89,11 @@ final class HttpException extends RuntimeException
         return new self(422, $message, $code, $details);
     }
 
+    public static function tooManyRequests(string $message, string $code = 'TOO_MANY_REQUESTS'): self
+    {
+        return new self(429, $message, $code);
+    }
+
     public static function internal(string $message = 'An internal server error occurred.', ?Throwable $previous = null): self
     {
         return new self(500, $message, 'INTERNAL_SERVER_ERROR', null, $previous);

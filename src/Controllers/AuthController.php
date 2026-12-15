@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Auth\AuthContext;
+use App\Auth\RememberedUserCookie;
 use App\Auth\SessionManager;
 use App\Core\Request;
 use App\Core\Response;
@@ -32,9 +33,17 @@ final class AuthController
 
         $identifier = $v->requiredString($body, $identifierField, 3, 255);
         $password = $v->requiredPassword($body, 'password', 1, 128);
+        $remember = $v->optionalBool($body, 'remember', false);
         $v->throwIfFailed();
 
         $result = $this->authService->login($identifier, $password, $request->getIpAddress());
+
+        // Cookie preference: keep (or drop) the username for the next visit to the sign-in page.
+        if ($remember) {
+            RememberedUserCookie::remember((string) $result['user']['username']);
+        } else {
+            RememberedUserCookie::forget();
+        }
 
         Response::ok($result, 'Signed in successfully.');
     }
@@ -61,6 +70,7 @@ final class AuthController
         Response::ok([
             'csrf_token' => SessionManager::getCsrfToken(),
             'authenticated' => SessionManager::isAuthenticated(),
+            'remembered_username' => RememberedUserCookie::read(),
         ], 'CSRF token issued.');
     }
 

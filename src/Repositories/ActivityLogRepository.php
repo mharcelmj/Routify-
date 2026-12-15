@@ -77,6 +77,34 @@ final class ActivityLogRepository
      * } $filters
      * @return array{items: list<array<string, mixed>>, total: int}
      */
+    /**
+     * Counts failed sign-ins for a user in the last $minutes minutes that happened
+     * after their most recent successful sign-in or password reset.
+     */
+    public function countRecentFailedLogins(string $userId, int $minutes): int
+    {
+        $sql = <<<'SQL'
+            SELECT COUNT(*)
+            FROM public.activity_logs f
+            WHERE f.entity_type = 'user'
+              AND f.entity_id = CAST(:user_id AS UUID)
+              AND f.action = 'auth.login_failed'
+              AND f.created_at > NOW() - (CAST(:minutes AS INTEGER) * INTERVAL '1 minute')
+              AND f.created_at > COALESCE((
+                    SELECT MAX(s.created_at)
+                    FROM public.activity_logs s
+                    WHERE s.entity_type = 'user'
+                      AND s.entity_id = CAST(:user_id2 AS UUID)
+                      AND s.action IN ('auth.login', 'timekeeper.password_reset')
+                  ), '-infinity'::timestamptz)
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':user_id' => $userId, ':user_id2' => $userId, ':minutes' => $minutes]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     public function list(array $filters, int $limit, int $offset): array
     {
         $where = ['1=1'];

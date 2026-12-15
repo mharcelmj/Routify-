@@ -5,6 +5,21 @@ A **terminal/checkpoint-based** real-time provincial bus tracking and dispatch m
 
 ---
 
+## The Problem
+
+**Who has it:** commuters riding provincial buses on the 168 km Mati ↔ Davao corridor (students, workers, PWDs and seniors heading to Davao City or back home), plus the bus terminals that dispatch those buses.
+
+**What happens today:** there is no way to know where a bus is once it leaves a terminal. Passengers wait at roadside stops and terminals for hours without knowing whether the next bus has already passed, is delayed, or is still in Mati. Dispatchers track buses with paper log books and phone calls, so delays, cancellations and fare information never reach the public.
+
+**Why it matters:** the trip takes 4–5 hours, departures are roughly hourly, and many commuters board at intermediate towns (Lupon, Tagum, Panabo…). Missing a bus or waiting blindly costs hours of travel time, and paper logs make it hard for operators to see delays or prove who recorded what.
+
+**How Routify solves it (without GPS hardware):**
+- Terminal **timekeepers** log each bus's arrival and departure at the 11 checkpoints from a phone.
+- **Commuters** see every bus on a live map, the time it left each terminal, an arrival estimate for their stop, service advisories, and the fare (with the 20% student/PWD/senior discount) without logging in.
+- **Administrators** manage the fleet, drivers, terminals, travel times and timekeepers, review corrections and delays, and get daily reports and a full audit trail. A regular timetable (hourly departures 5 AM–5 PM in both directions) is generated automatically every day.
+
+---
+
 ## Core Architecture & Business Rules
 
 - **Terminal / Checkpoint-Based Tracking:** No GPS hardware required; progress is logged by assigned terminal timekeepers across the 11 official checkpoints:  
@@ -26,6 +41,8 @@ A **terminal/checkpoint-based** real-time provincial bus tracking and dispatch m
   - Row Level Security (RLS) enabled on all **18 PostgreSQL tables**.
   - `anon` / `authenticated` have `SELECT`-only access strictly on `public.public_tracking_feed`, which is the **only** table in the `supabase_realtime` publication.
   - Custom PHP session authentication (`password_hash`/`password_verify`, session ID regeneration, idle & absolute expiry, `HttpOnly`/`SameSite` cookies) + `X-CSRF-Token` validation on all write requests.
+  - Brute-force protection: 5 wrong passwords within 15 minutes lock that account for 15 minutes (an admin password reset unlocks it).
+  - Optional **"Remember my username"** PHP cookie (`routify_remember_user`, 30 days, `HttpOnly`, username only, never the password) set by `AuthController::login` and read back by `GET /v1/auth/csrf`.
 
 ---
 
@@ -82,6 +99,25 @@ flowchart LR
     RT --> ADM["Admin Console (refreshes via authenticated PHP REST API)"]
     ADO --> LOG["public.activity_logs"]
 ```
+
+---
+
+## ITPE 130 Rubric Coverage
+
+| Rubric criterion | Where it is in Routify |
+|---|---|
+| 1. Project relevance & problem-solving | See **The Problem** above: real Mati–Davao commuters, no GPS needed, live map + ETAs + fares + advisories. |
+| 2. Design patterns (≥ 2) | **State** (`src/Patterns/State/`, trip lifecycle rules) and **Observer** (`src/Patterns/Observer/`, one tracking event updates the public feed and the audit log). Supporting: **Factory Method** (`TripStateFactory`), **Singleton** (`Config\Database::getConnection()`), **Repository** layer (`src/Repositories/`). |
+| 3. API development | Versioned REST API in `public/api/index.php` using **GET, POST, PUT, PATCH and DELETE** (e.g. `PUT /v1/admin/buses/{id}`, `DELETE /v1/admin/buses/{id}`), consistent JSON envelopes and proper status codes (200/201/401/403/404/409/422/429). Postman collection in `docs/postman_collection.json`. |
+| 4. API security | Server-side validation (`Core\Validator`), PDO prepared statements, role middleware (admin / timekeeper / public), CSRF tokens on every write, bcrypt password hashing, login lockout, session fixation protection, no secrets in the browser, Postgres RLS, security headers. |
+| 5. Authentication & integration | PHP session login for admins and timekeepers with forced password change and idle/absolute timeouts. Integrations: **Supabase** PostgreSQL + **Supabase Realtime** (live map updates), **Leaflet + OpenStreetMap** maps, Render (Docker) hosting. |
+| 6. Server-side & client-side scripting | PHP 8 for all business logic and the API; vanilla JavaScript (ES modules) for the dynamic UI, live updates, client-side form validation and the fare calculator. |
+| 7. PHP control structures & functions | Conditionals, `foreach`/`for`/`while` loops, `match`, user-defined functions/methods throughout `src/Services/` (e.g. `DailyScheduleService::scheduleDay()`, `EtaCalculator`, `TripService::assertOriginSpacing()`), built-in string/array/date functions. |
+| 8. Functionality & usability | Three working interfaces: public tracker (`index.html`), timekeeper console (`timekeeper.html`), admin console (`admin.html`). |
+| Bonus: PHP sessions | `src/Auth/SessionManager.php`: session start, regeneration, CSRF token, idle/absolute expiry, logout. |
+| Bonus: PHP cookies | `src/Auth/RememberedUserCookie.php`: "Remember my username" preference cookie on the sign-in page. |
+
+> **Database note:** the course labs use MySQL; Routify uses **PostgreSQL (Supabase)** through the same PHP **PDO** API, so the PHP side (connection, prepared statements, CRUD) is identical. PostgreSQL was chosen because Supabase also provides Realtime for the live map.
 
 ---
 
