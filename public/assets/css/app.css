@@ -15,7 +15,7 @@
 
 :root {
     /* Brand */
-    --rt-brand: #f07320;
+    --rt-brand: #f37321;
     --rt-brand-600: #d8600f;
     --rt-brand-50: #fef1e6;
     --rt-brand-100: #fde0c8;
@@ -1595,10 +1595,12 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
 .rt-auth-form h1 { font-size: 1.85rem; font-weight: 800; letter-spacing: -0.035em; margin: 0.35rem 0 0.4rem; }
 .rt-auth-form .lead { font-size: 0.9rem; color: var(--rt-muted); margin-bottom: 1.75rem; }
 .rt-auth-form .form-control { padding: 0.65rem 0.85rem; font-size: 0.95rem; }
-.rt-auth-art { background: var(--rt-navy); position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; padding: clamp(2.5rem, 7vh, 5rem) clamp(2rem, 5vw, 3.5rem); color: #fff; }
+.rt-auth-art { background: #fff5d9; position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; padding: clamp(2.5rem, 7vh, 5rem) clamp(2rem, 5vw, 3.5rem); color: var(--rt-navy); border-left: 1px solid #f3e3b5; }
+.rt-auth-labels { font: 600 15px/1 Inter, system-ui, sans-serif; fill: var(--rt-navy); paint-order: stroke; stroke: #fff5d9; stroke-width: 5px; stroke-linejoin: round; }
+.rt-auth-gulf { font: italic 600 15px/1 Inter, system-ui, sans-serif; fill: #4f8f82; letter-spacing: 0.04em; }
 .rt-auth-art svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.rt-auth-art h2 { color: #fff; font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; position: relative; max-width: 420px; margin: 0 0 0.6rem; }
-.rt-auth-art p { position: relative; color: rgba(255, 255, 255, 0.72); max-width: 420px; font-size: 0.9rem; margin: 0; }
+.rt-auth-art h2 { color: var(--rt-navy); font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; position: relative; max-width: 420px; margin: 0 0 0.6rem; }
+.rt-auth-art p { position: relative; color: #4b5d75; max-width: 420px; font-size: 0.9rem; margin: 0; }
 @media (max-width: 991.98px) {
     .rt-auth { grid-template-columns: 1fr; }
     .rt-auth-art { display: none; }

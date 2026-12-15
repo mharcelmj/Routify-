@@ -70,40 +70,26 @@
         </section>
 
         <aside class="rt-auth-art" aria-hidden="true">
-            <svg viewBox="0 0 600 800" preserveAspectRatio="xMidYMax slice" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-                        <path d="M40 0H0V40" fill="none" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
-                    </pattern>
-                </defs>
-                <rect width="600" height="800" fill="url(#grid)"/>
-                <path d="M480 330 C 440 380, 520 420, 460 480 S 380 540, 410 590 S 320 680, 230 670 S 130 720, 150 770"
-                      fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="18" stroke-linecap="round"/>
-                <path d="M480 330 C 440 380, 520 420, 460 480 S 380 540, 410 590 S 320 680, 230 670 S 130 720, 150 770"
-                      fill="none" stroke="#f07320" stroke-width="5" stroke-linecap="round" stroke-dasharray="1 0"/>
-                <g fill="#1f3a5f" stroke="#fff" stroke-width="4">
-                    <circle cx="480" cy="330" r="10"/>
-                    <circle cx="476" cy="415" r="8"/>
-                    <circle cx="460" cy="480" r="8"/>
-                    <circle cx="410" cy="590" r="8"/>
-                    <circle cx="330" cy="660" r="8"/>
-                    <circle cx="230" cy="670" r="8"/>
-                    <circle cx="150" cy="770" r="10"/>
+<svg viewBox="0 0 600 900" preserveAspectRatio="xMidYMax meet" xmlns="http://www.w3.org/2000/svg">
+                <!-- Davao Gulf -->
+                <path d="M92 900 C88 780 96 664 112 604 C130 530 172 482 242 462 C262 524 282 604 326 684 C350 732 362 806 366 900 Z" fill="#b3d7cf"/>
+                <text x="226" y="760" class="rt-auth-gulf" text-anchor="middle">Davao Gulf</text>
+                <!-- Corridor road -->
+                <polyline points="80,617 135,437 152,397 229,330 267,395 266,447 298,576 369,684 386,752 443,796 540,708" fill="none" stroke="#8da6c4" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+                <polyline points="80,617 135,437 152,397 229,330 267,395 266,447 298,576 369,684 386,752 443,796 540,708" fill="none" stroke="#fff7e2" stroke-width="2.5" stroke-dasharray="9 9" stroke-linecap="round" stroke-linejoin="round"/>
+                <g><circle cx="80" cy="617" r="11" fill="#f37321" stroke="#fff" stroke-width="4"/><circle cx="135" cy="437" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="152" cy="397" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="229" cy="330" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="267" cy="395" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="266" cy="447" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="298" cy="576" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="369" cy="684" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="386" cy="752" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="443" cy="796" r="7" fill="#fff" stroke="#1f3a5f" stroke-width="3.5"/><circle cx="540" cy="708" r="11" fill="#f37321" stroke="#fff" stroke-width="4"/></g>
+                <g class="rt-auth-labels"><text x="80" y="649" text-anchor="middle" font-weight="800" font-size="19">Davao</text><text x="119" y="442" text-anchor="end">Panabo</text><text x="136" y="402" text-anchor="end">Carmen</text><text x="229" y="312" text-anchor="middle">Tagum</text><text x="283" y="400" text-anchor="start">Maco</text><text x="282" y="452" text-anchor="start">Mabini</text><text x="314" y="581" text-anchor="start">Pantukan</text><text x="353" y="689" text-anchor="end">Banaybanay</text><text x="370" y="757" text-anchor="end">Lupon</text><text x="443" y="828" text-anchor="middle">Manikling</text><text x="556" y="713" text-anchor="start" font-weight="800" font-size="19">Mati</text></g>
+                <!-- A bus on the road -->
+                <g transform="translate(334 630)">
+                    <rect x="-19" y="-15" width="38" height="30" rx="9" fill="#1f3a5f" stroke="#fff" stroke-width="3"/>
+                    <path d="M-8 -6h16v9h-16z M-7 7h3 M4 7h3" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>
                 </g>
-                <g font-family="Inter, sans-serif" font-size="15" font-weight="600" fill="rgba(255,255,255,0.8)">
-                    <text x="502" y="335">Mati</text>
-                    <text x="496" y="420">Lupon</text>
-                    <text x="480" y="485">Pantukan</text>
-                    <text x="430" y="595">Tagum</text>
-                    <text x="130" y="775" text-anchor="end">Davao</text>
-                </g>
-                <g transform="translate(436 535)">
-                    <rect x="-20" y="-16" width="40" height="32" rx="9" fill="#2f9e6b" stroke="#fff" stroke-width="3"/>
-                    <path d="M-8 -6h16v9h-16z M-8 6h3 M5 6h3" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>
-                </g>
+                <!-- Map pin over Mati -->
+                <path transform="translate(540 692)" d="M0 0 C0 0 -22 -24 -22 -40 C-22 -52 -12 -62 0 -62 C12 -62 22 -52 22 -40 C22 -24 0 0 0 0 Z" fill="#f37321" stroke="#fff" stroke-width="3"/>
+                <circle cx="540" cy="652" r="8" fill="#fff"/>
             </svg>
-            <h2>Every checkpoint, logged as it happens.</h2>
-            <p>Timekeepers record arrivals and departures at each terminal. Admins see the whole corridor live, and commuters get honest arrival estimates.</p>
+            <h2>Mati to Davao, stop by stop.</h2>
+            <p>Timekeepers log each bus as it arrives and leaves their terminal. The public tracker updates from those logs.</p>
         </aside>
     </div>
 
