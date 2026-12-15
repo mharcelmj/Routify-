@@ -33,6 +33,7 @@ A **terminal/checkpoint-based** real-time provincial bus tracking and dispatch m
   - Child `trips` represent individual directional legs (multiple non-overlapping trips per bus per day supported).
 - **Checkpoint Event Rules:**
   - **Origin (#1):** Starts with **Departure** (`Scheduled → Departed`).
+  - **Departure window:** a bus can be logged leaving its first terminal from **15 minutes before** its scheduled time, never earlier (departures from a terminal are 1 hour apart). Leaving late is allowed and is shown as "X min late" to timekeepers, admins and commuters.
   - **Intermediate (#2..#10):** Requires **Arrival** before **Departure** (`Arrived → In Transit`).
   - **Destination (#11):** Ends with **Arrival** (`→ Completed`, no Departure).
   - **Missed-Checkpoint Resilience:** Downstream checkpoints can still log Arrival even if an earlier stop was missed; earlier stops can submit delayed entries (`event_time + recorded_at + delay_reason`).

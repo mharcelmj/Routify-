@@ -10,6 +10,7 @@ import {
     escapeHtml,
     fetchCurrentUser,
     formatDateTime,
+    formatDuration,
     formatErrorDetails,
     formatLongDate,
     formatRelative,
@@ -115,9 +116,16 @@ function nowClock() {
 }
 
 function startClock() {
+    let lockedKey = '';
     const tick = () => {
         $('tk-clock').textContent = nowClock();
         $('rec-now-time').textContent = nowClock();
+        // Unlock a Departed button as soon as its 15-minute window opens.
+        const key = queueTrips.filter(departureLocked).map((t) => t.trip_id).join(',');
+        if (key !== lockedKey) {
+            if (lockedKey) renderQueue();
+            lockedKey = key;
+        }
     };
     $('tk-clock-date').textContent = formatLongDate(todayLocalDate());
     tick();
@@ -445,6 +453,7 @@ function loggedChip(update, label, trip) {
     const flags = [
         update.is_delayed_submission ? '<span class="rt-tl-flag" title="Logged late">Late</span>' : '',
         update.has_been_corrected ? '<span class="rt-tl-flag is-info" title="Time was corrected">Corrected</span>' : '',
+        label === 'Departed' && minutesLate(trip, update) ? `<span class="rt-tl-flag" title="Left after the scheduled ${escapeHtml(formatTime(trip.scheduled_departure))}">${escapeHtml(formatDuration(minutesLate(trip, update)))} late</span>` : '',
     ].join('');
     return `
         <span class="rt-tk-log">
@@ -475,6 +484,24 @@ function expectedHere(t) {
     return `<span><i class="bi bi-hourglass-split"></i>${label} <strong>${escapeHtml(formatTime(est.time))}</strong>${rel}</span>`;
 }
 
+/** A bus can be logged leaving its first terminal from 15 minutes before its scheduled time (same rule as the server). */
+const EARLY_DEPARTURE_MINUTES = 15;
+
+function earliestDeparture(t) {
+    return Date.parse(t.scheduled_departure) - EARLY_DEPARTURE_MINUTES * 60000;
+}
+
+function departureLocked(t) {
+    return Boolean(t.checkpoint?.is_origin && t.allowed_actions.includes('departure') && Date.now() < earliestDeparture(t));
+}
+
+/** Minutes a bus left its first terminal after the scheduled time (null when on time or not an origin departure). */
+function minutesLate(t, update) {
+    if (!t.checkpoint?.is_origin || !update) return null;
+    const late = Math.round((Date.parse(update.event_time) - Date.parse(t.scheduled_departure)) / 60000);
+    return late >= 5 ? late : null;
+}
+
 function renderTripCard(t) {
     const group = tripGroup(t);
     const cp = t.checkpoint;
@@ -499,7 +526,11 @@ function renderTripCard(t) {
     if (t.allowed_actions.includes('arrival')) {
         big.push(`<button type="button" class="btn btn-primary btn-lg" data-action="record" data-trip-id="${escapeHtml(t.trip_id)}" data-event-type="arrival"><i class="bi bi-box-arrow-in-down-right"></i>Arrived</button>`);
     }
-    if (t.allowed_actions.includes('departure')) {
+    if (departureLocked(t)) {
+        const from = formatTime(new Date(earliestDeparture(t)).toISOString());
+        big.push(`<button type="button" class="btn btn-success btn-lg" disabled title="Scheduled to leave at ${escapeHtml(formatTime(t.scheduled_departure))}"><i class="bi bi-lock"></i>Departed</button>
+            <div class="rt-xs rt-muted text-center w-100">Can be logged from <strong>${escapeHtml(from)}</strong></div>`);
+    } else if (t.allowed_actions.includes('departure')) {
         big.push(`<button type="button" class="btn btn-success btn-lg" data-action="record" data-trip-id="${escapeHtml(t.trip_id)}" data-event-type="departure"><i class="bi bi-box-arrow-up-right"></i>Departed</button>`);
     }
     const small = [];
