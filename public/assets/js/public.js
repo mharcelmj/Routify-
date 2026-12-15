@@ -395,7 +395,7 @@ function busRow(t, board, dest) {
         <button type="button" class="rt-bus-row${isCancelled ? ' is-cancelled' : ''}${state.selectedTripId === t.trip_id ? ' is-selected' : ''}" data-trip="${escapeHtml(t.trip_id)}" aria-label="Bus ${escapeHtml(t.bus_number)} leaves ${escapeHtml(board.name)} ${atBoard.time ? escapeHtml(formatTime(atBoard.time)) : ''}. Open trip details">
             <span class="rt-bus-row-time">${atBoard.time ? escapeHtml(formatTime(atBoard.time)) : '—'}</span>
             <span class="rt-bus-row-main">
-                <strong>Bus ${escapeHtml(t.bus_number)}</strong>${isCancelled ? ' <span class="rt-badge is-danger">Cancelled</span>' : ''}${isLastTrip(t) && !isCancelled ? ' <span class="rt-row-last">Last trip</span>' : ''}
+                <strong>Bus ${escapeHtml(t.bus_number)}</strong>${isCancelled ? ' <span class="rt-badge is-danger">Cancelled</span>' : ''}
                 <span class="rt-bus-row-sub">${escapeHtml(type)}${atDest.time && !isCancelled ? ` · arrives ${escapeHtml(formatTime(atDest.time))}` : ''}</span>
             </span>
             ${fare && !isCancelled ? `<span class="rt-fare-chip">${escapeHtml(peso(fare.regular))}</span>` : ''}
@@ -407,11 +407,7 @@ function busRow(t, board, dest) {
 const isLastTrip = (t) => Number(t.shift_leg) === 2;
 const shiftEnded = (t) => isLastTrip(t) && t.trip_status === 'completed';
 function shiftTag(t) {
-    if (t.trip_status === 'cancelled') return '';
-    if (shiftEnded(t)) return '<span class="rt-shift-tag is-ended"><i class="bi bi-moon-stars"></i>Ended trips for the day</span>';
-    return isLastTrip(t)
-        ? '<span class="rt-shift-tag is-last" title="This bus\'s trip back. Its shift ends when it arrives."><i class="bi bi-arrow-return-left"></i>Last trip today</span>'
-        : '<span class="rt-shift-tag" title="First half of this bus\'s round trip."><i class="bi bi-1-circle"></i>1st trip</span>';
+    return shiftEnded(t) ? '<span class="rt-shift-tag is-ended"><i class="bi bi-moon-stars"></i>Ended trips for the day</span>' : '';
 }
 
 /** Drawer note on where this trip sits in the bus's one round trip for the day. */

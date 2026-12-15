@@ -1850,9 +1850,7 @@ select.rt-dd-native {
 
 /* Round-trip shift tags (each bus runs one trip out and one trip back a day) */
 .rt-shift-tag { display: inline-flex; align-items: center; gap: 0.35rem; margin-top: 0.55rem; margin-right: 0.4rem; font-size: 0.72rem; font-weight: 700; color: #475569; background: #f1f5f9; border-radius: 999px; padding: 0.15rem 0.55rem; }
-.rt-shift-tag.is-last { color: #6d28d9; background: #f3e8ff; }
 .rt-shift-tag.is-ended { color: #334155; background: #e2e8f0; }
-.rt-row-last { margin-left: 0.3rem; font-size: 0.68rem; font-weight: 700; color: #6d28d9; background: #f3e8ff; border-radius: 999px; padding: 0.05rem 0.45rem; vertical-align: 1px; }
 .rt-callout.is-done { background: #f1f5f9; border-color: #e2e8f0; color: #334155; }
 .rt-tk-shift { margin-top: 0.5rem; display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: #475569; background: #f1f5f9; border-radius: 0.5rem; padding: 0.25rem 0.6rem; }
 .rt-tk-shift.is-last { color: #6d28d9; background: #f3e8ff; }
