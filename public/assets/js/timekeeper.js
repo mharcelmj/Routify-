@@ -597,6 +597,19 @@ function minutesLate(t, update) {
     return late >= 5 ? late : null;
 }
 
+/** One round trip per bus a day: say which leg this is, and when the bus is done for the day. */
+function shiftChip(t) {
+    if (t.status === 'cancelled') return '';
+    if (Number(t.shift_leg) !== 2) {
+        return t.checkpoint?.is_origin && t.status !== 'completed'
+            ? '<div class="rt-tk-shift"><i class="bi bi-1-circle"></i>1st trip of 2 today</div>' : '';
+    }
+    if (t.status === 'completed') {
+        return '<div class="rt-tk-shift is-ended"><i class="bi bi-moon-stars"></i><strong>Ended trips for the day</strong> · round trip done, this bus can\'t run another trip today</div>';
+    }
+    return '<div class="rt-tk-shift is-last"><i class="bi bi-arrow-return-left"></i><strong>Last trip today</strong> · the bus ends its shift when it arrives</div>';
+}
+
 function renderTripCard(t) {
     const group = tripGroup(t);
     const cp = t.checkpoint;
@@ -662,6 +675,7 @@ function renderTripCard(t) {
                 </div>
                 ${logged ? `<div class="rt-tk-logged">${logged}</div>` : ''}
                 ${movedChip(t)}
+                ${shiftChip(t)}
             </div>
             <div class="rt-tk-side">
                 ${big.length ? `<div class="rt-tk-actions">${big.join('')}</div>` : ''}

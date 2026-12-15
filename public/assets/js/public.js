@@ -395,12 +395,37 @@ function busRow(t, board, dest) {
         <button type="button" class="rt-bus-row${isCancelled ? ' is-cancelled' : ''}${state.selectedTripId === t.trip_id ? ' is-selected' : ''}" data-trip="${escapeHtml(t.trip_id)}" aria-label="Bus ${escapeHtml(t.bus_number)} leaves ${escapeHtml(board.name)} ${atBoard.time ? escapeHtml(formatTime(atBoard.time)) : ''}. Open trip details">
             <span class="rt-bus-row-time">${atBoard.time ? escapeHtml(formatTime(atBoard.time)) : '—'}</span>
             <span class="rt-bus-row-main">
-                <strong>Bus ${escapeHtml(t.bus_number)}</strong>${isCancelled ? ' <span class="rt-badge is-danger">Cancelled</span>' : ''}
+                <strong>Bus ${escapeHtml(t.bus_number)}</strong>${isCancelled ? ' <span class="rt-badge is-danger">Cancelled</span>' : ''}${isLastTrip(t) && !isCancelled ? ' <span class="rt-row-last">Last trip</span>' : ''}
                 <span class="rt-bus-row-sub">${escapeHtml(type)}${atDest.time && !isCancelled ? ` · arrives ${escapeHtml(formatTime(atDest.time))}` : ''}</span>
             </span>
             ${fare && !isCancelled ? `<span class="rt-fare-chip">${escapeHtml(peso(fare.regular))}</span>` : ''}
             <i class="bi bi-chevron-right rt-bus-row-go" aria-hidden="true"></i>
         </button>`;
+}
+
+/** Each bus runs one round trip a day: leg 2 (the trip back) is its last trip. */
+const isLastTrip = (t) => Number(t.shift_leg) === 2;
+const shiftEnded = (t) => isLastTrip(t) && t.trip_status === 'completed';
+function shiftTag(t) {
+    if (t.trip_status === 'cancelled') return '';
+    if (shiftEnded(t)) return '<span class="rt-shift-tag is-ended"><i class="bi bi-moon-stars"></i>Ended trips for the day</span>';
+    return isLastTrip(t)
+        ? '<span class="rt-shift-tag is-last" title="This bus\'s trip back. Its shift ends when it arrives."><i class="bi bi-arrow-return-left"></i>Last trip today</span>'
+        : '<span class="rt-shift-tag" title="First half of this bus\'s round trip."><i class="bi bi-1-circle"></i>1st trip</span>';
+}
+
+/** Drawer note on where this trip sits in the bus's one round trip for the day. */
+function shiftNote(t) {
+    if (t.trip_status === 'cancelled') return '';
+    const snap = snapshotOf(t);
+    const start = snap[0]?.terminal_name || '';
+    const end = snap[snap.length - 1]?.terminal_name || '';
+    if (shiftEnded(t)) {
+        return `<div class="rt-callout is-done mb-2"><i class="bi bi-moon-stars"></i><div><strong>Ended trips for the day.</strong><div>Bus ${escapeHtml(t.bus_number)} finished its round trip back at ${escapeHtml(end)} and won't run again today.</div></div></div>`;
+    }
+    return isLastTrip(t)
+        ? `<div class="rt-callout mb-2"><i class="bi bi-arrow-return-left"></i><div><strong>Last trip today.</strong><div>This is the bus's trip back. Its shift ends when it reaches ${escapeHtml(end)}.</div></div></div>`
+        : `<div class="rt-callout mb-2"><i class="bi bi-arrow-left-right"></i><div><strong>1st of 2 trips today.</strong><div>After ${escapeHtml(end)}, this bus makes one trip back to ${escapeHtml(start)}, then ends for the day.</div></div></div>`;
 }
 
 /** "Leaves in 25 min" for the next bus, when it is due within two hours. */
@@ -432,6 +457,7 @@ function busCard(t, board, dest, compact = false, isNext = false) {
                 ${renderBusTypeBadge(t.bus_type)}
                 ${fare ? `<span class="rt-fare-chip" title="Estimated fare ${escapeHtml(board.name)} to ${escapeHtml(dest.name)}">${escapeHtml(peso(fare.regular))}</span>` : ''}
             </div>
+            ${shiftTag(t)}
             ${waiting
                 ? `<div class="rt-next-pill"><i class="bi bi-clock"></i>${isNext ? 'Next bus' : 'Waiting to depart'}${leavesIn(atBoard.time) ? ` · ${escapeHtml(leavesIn(atBoard.time))}` : ''}</div>`
                 : statusRow(t)}
@@ -447,7 +473,7 @@ function busCard(t, board, dest, compact = false, isNext = false) {
                     <div class="rt-bus-time-lbl">${escapeHtml(timeLabel(atDest.kind, atDest.event, dest.name, true))}</div>
                 </div>
             </div>`}
-            ${waiting ? '' : liveTrack(t, legs)}
+            ${liveTrack(t, legs)}
             <div class="rt-bus-more"><span>Full details &amp; timeline</span><i class="bi bi-chevron-right"></i></div>
         </button>`;
 }
@@ -643,7 +669,7 @@ function renderDrawer(trip) {
             ${renderStatusBadge(st, 'public')}
             <span class="rt-code">Trip ${escapeHtml(trip.trip_code)}</span>
         </div>
-        ${cancel}${delays}
+        ${cancel}${shiftNote(trip)}${delays}
         <div class="rt-leg-boxes">
             ${board ? `<div class="rt-leg-box">
                 <div class="lbl">From ${escapeHtml(board.name)}</div>
@@ -773,7 +799,7 @@ function handleRealtimeUpdate(payload) {
 
     const idx = state.trips.findIndex((t) => t.trip_id === row.trip_id);
     if (row.operating_date === state.operatingDate) {
-        const merged = { ...row, plate_number: row.plate_number || state.plates.get(row.trip_id) || state.trips[idx]?.plate_number || null };
+        const merged = { ...row, plate_number: row.plate_number || state.plates.get(row.trip_id) || state.trips[idx]?.plate_number || null, shift_leg: row.shift_leg ?? state.trips[idx]?.shift_leg ?? 1 };
         if (idx >= 0) state.trips[idx] = merged;
         else state.trips.push(merged);
     } else if (idx >= 0) {
