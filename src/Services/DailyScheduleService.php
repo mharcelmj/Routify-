@@ -98,9 +98,8 @@ final class DailyScheduleService
      */
     public function tick(bool $force = false, ?DateTimeImmutable $at = null): void
     {
-        if (!self::enabled()) {
-            return;
-        }
+        // With the automatic timetable off, only the trips-back catch-up runs.
+        $phases = self::enabled() ? ['fillDay', 'advanceDay', 'settleShifts'] : ['settleShifts'];
 
         $stamp = sys_get_temp_dir() . '/routify-daily-schedule.stamp';
         if (!$force) {
@@ -120,9 +119,13 @@ final class DailyScheduleService
             }
             $now = $at ?? new DateTimeImmutable('now', $this->tz());
             $today = $now->format('Y-m-d');
-            foreach (['fillDay', 'advanceDay'] as $phase) {
+            foreach ($phases as $phase) {
                 try {
-                    $phase === 'fillDay' ? $this->fillDay($actor, $today) : $this->advanceDay($actor, $today, $now);
+                    match ($phase) {
+                        'fillDay' => $this->fillDay($actor, $today),
+                        'advanceDay' => $this->advanceDay($actor, $today, $now),
+                        default => $this->settleShifts($actor, $today),
+                    };
                 } catch (Throwable $e) {
                     if ($this->db->inTransaction()) {
                         $this->db->rollBack();
@@ -467,6 +470,32 @@ final class DailyScheduleService
             $out[(string) $row['terminal_id']][] = new DateTimeImmutable((string) $row['scheduled_departure'], $tz);
         }
         return $out;
+    }
+
+    /**
+     * Catch-up for trips back: a bus that finished its trip out today but has no trip back
+     * yet (its arrival was logged while the server was being updated, or setting it up failed
+     * for a moment) gets it now. Works for automatic and admin-scheduled trips alike.
+     */
+    private function settleShifts(AuthContext $actor, string $date): void
+    {
+        $stmt = $this->db->prepare(
+            "SELECT t.id FROM public.trips t
+             JOIN public.daily_dispatches d ON d.id = t.daily_dispatch_id
+             WHERE d.operating_date = :d AND t.status = 'completed'
+               AND NOT EXISTS (SELECT 1 FROM public.trips o WHERE o.daily_dispatch_id = t.daily_dispatch_id AND o.id <> t.id AND o.status <> 'cancelled')
+               AND NOT EXISTS (SELECT 1 FROM public.activity_logs a WHERE a.entity_id = t.id AND a.action = 'shift.no_return'
+                                 AND a.created_at > (SELECT MAX(u.created_at) FROM public.tracking_updates u WHERE u.trip_id = t.id))
+               AND NOT EXISTS (SELECT 1 FROM public.activity_logs a WHERE a.entity_id = t.id AND a.action = 'shift.error' AND a.created_at > now() - interval '15 minutes')
+             ORDER BY t.actual_arrival"
+        );
+        $stmt->execute([':d' => $date]);
+        foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $tripId) {
+            if ($this->outOfTime()) {
+                break;
+            }
+            $this->shifts->afterTripCompleted($actor, (string) $tripId);
+        }
     }
 
     /* ------------------------------------------------------------------
