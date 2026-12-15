@@ -16,6 +16,7 @@ use App\Config\Database;
 use App\Controllers\AnnouncementController;
 use App\Controllers\AuthController;
 use App\Controllers\BusController;
+use App\Controllers\TimetableController;
 use App\Controllers\CorrectionController;
 use App\Controllers\DailyDispatchController;
 use App\Controllers\DelayReportController;
@@ -42,6 +43,7 @@ use App\Patterns\Observer\TrackingSubject;
 use App\Repositories\ActivityLogRepository;
 use App\Repositories\AnnouncementRepository;
 use App\Repositories\BusRepository;
+use App\Repositories\TimetableRepository;
 use App\Repositories\CorrectionRequestRepository;
 use App\Repositories\DailyDispatchRepository;
 use App\Repositories\DelayReportRepository;
@@ -59,6 +61,7 @@ use App\Services\AnnouncementService;
 use App\Services\AuthService;
 use App\Services\DailyScheduleService;
 use App\Services\BusService;
+use App\Services\TimetableService;
 use App\Services\CorrectionService;
 use App\Services\DailyDispatchService;
 use App\Services\DelayReportService;
@@ -126,6 +129,7 @@ $get = static function (string $key) use (&$services): object {
     $services['delay_repo'] ??= new DelayReportRepository($pdo);
     $services['announcement_repo'] ??= new AnnouncementRepository($pdo);
     $services['report_repo'] ??= new ReportRepository($pdo);
+    $services['timetable_repo'] ??= new TimetableRepository($pdo);
 
     $services['base_eta_calculator'] ??= new BaseSegmentEtaCalculator();
     $services['eta_calculator'] ??= new EtaCalculator($services['base_eta_calculator']);
@@ -239,11 +243,21 @@ $get = static function (string $key) use (&$services): object {
         $services['delay_service'],
         $services['tracking_subject'],
         $services['activity_logs'],
-        $services['shift_service']
+        $services['shift_service'],
+        $services['timetable_repo']
+    );
+    $services['timetable_service'] ??= new TimetableService(
+        $services['timetable_repo'],
+        $services['bus_repo'],
+        $services['driver_repo'],
+        $services['route_repo'],
+        $services['activity_logs'],
+        $services['daily_schedule']
     );
 
     $services['auth_controller'] ??= new AuthController($services['auth_service']);
     $services['bus_controller'] ??= new BusController($services['bus_service']);
+    $services['timetable_controller'] ??= new TimetableController($services['timetable_service']);
     $services['driver_controller'] ??= new DriverController($services['driver_service']);
     $services['terminal_controller'] ??= new TerminalController($services['terminal_service']);
     $services['route_controller'] ??= new RouteController($services['route_service']);
@@ -334,6 +348,10 @@ $router->group('/v1/auth', [], static function (Router $r) use ($get, $requireAu
 // Phase 5: Admin Management APIs (Admin-only + CSRF on state-changing requests)
 $router->group('/v1/admin', [$requireAuth, $requireAdmin, $requireCsrf], static function (Router $r) use ($get): void {
     // Buses
+    $r->get('/timetable', static fn(Request $req) => $get('timetable_controller')->index($req));
+    $r->post('/timetable', static fn(Request $req) => $get('timetable_controller')->store($req));
+    $r->put('/timetable/{id}', static fn(Request $req) => $get('timetable_controller')->update($req));
+    $r->delete('/timetable/{id}', static fn(Request $req) => $get('timetable_controller')->destroy($req));
     $r->get('/buses', static fn(Request $req) => $get('bus_controller')->index($req));
     $r->post('/buses', static fn(Request $req) => $get('bus_controller')->store($req));
     $r->get('/buses/{id}', static fn(Request $req) => $get('bus_controller')->show($req));

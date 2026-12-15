@@ -66,6 +66,7 @@ export function hashTab() {
 export function activityIcon(action) {
     const a = String(action || '');
     if (a.startsWith('trip.')) return 'bi-signpost';
+    if (a.startsWith('timetable.')) return 'bi-calendar2-week';
     if (a.startsWith('dispatch.')) return 'bi-calendar2-week';
     if (a.startsWith('tracking.')) return 'bi-geo';
     if (a.startsWith('delay.')) return 'bi-hourglass-split';

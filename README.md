@@ -16,7 +16,7 @@ A **terminal/checkpoint-based** real-time provincial bus tracking and dispatch m
 **How Routify solves it (without GPS hardware):**
 - Terminal **timekeepers** log each bus's arrival and departure at the 11 checkpoints from a phone.
 - **Commuters** see every bus on a live map, the time it left each terminal, an arrival estimate for their stop, service advisories, and the fare (with the 20% student/PWD/senior discount) without logging in.
-- **Administrators** manage the fleet, drivers, terminals, travel times and timekeepers, review corrections and delays, and get daily reports and a full audit trail. A regular timetable is generated automatically every day, built from round trips (see **Round-trip shifts** below).
+- **Administrators** manage the fleet, drivers, terminals, travel times and timekeepers, review corrections and delays, and get daily reports and a full audit trail. Every day's trips are created automatically from an editable **default timetable** (see **Default timetable** below).
 
 ---
 
@@ -33,6 +33,7 @@ A **terminal/checkpoint-based** real-time provincial bus tracking and dispatch m
   - Child `trips` represent individual directional legs (multiple non-overlapping trips per bus per day supported).
 - **Checkpoint Event Rules:**
   - **Origin (#1):** Starts with **Departure** (`Scheduled → Departed`).
+  - **Default timetable:** on the Trips page, the **Default timetable** tab lists the departures every day starts from (route, time, bus, driver). At the start of each day, that day's trips are created from it automatically. Admins can still change, cancel or add trips for a single day under **Trips by day**; those changes last only that day, and the next day starts from the default timetable again. Edits to the timetable apply from the next day that hasn't started. A departure can be paused to skip it without deleting it. The first time it is opened, the timetable is filled with a copy of that day's automatic schedule. The table (`timetable_slots`) is created by the app on first use; `database/migrations/003_create_timetable_slots.sql` has the same SQL.
   - **Round-trip shifts:** each bus makes **one round trip a day**, with the same driver. When its trip out reaches the last terminal, the trip back is set up automatically: it leaves **1 h 30 min** after the bus arrived (or after its estimated arrival, if it came in early). If another bus already leaves that terminal within the hour, the trip back waits for the next free spot, and later departures are moved back so departures stay an hour apart; every move is written to the Audit Logs. Cancelling a trip out also cancels its trip back. After the trip back, the bus's shift is over and it cannot be scheduled again that day.
   - **Departure window:** a bus can be logged leaving its first terminal from **15 minutes before** its scheduled time, never earlier (departures from a terminal are 1 hour apart). Leaving late is allowed and is shown as "X min late" to timekeepers, admins and commuters.
   - **Intermediate (#2..#10):** Requires **Arrival** before **Departure** (`Arrived → In Transit`).

@@ -44,7 +44,7 @@ export function createAdminOpsModule(ctx) {
 
     let feedById = new Map();
 
-    const tripsTable = createTable(document.getElementById('ops-pane-trips'), {
+    const tripsTable = createTable(document.getElementById('trips-table'), {
         colspan: 7,
         pageSize: 20,
         countNoun: 'trips',
