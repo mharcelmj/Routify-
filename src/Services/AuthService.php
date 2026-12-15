@@ -18,6 +18,10 @@ final class AuthService
     /** Pre-computed bcrypt hash used to equalize timing when a username is not found. */
     private const DUMMY_HASH = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
 
+    /** Brute-force protection: this many wrong passwords locks the account for LOCKOUT_MINUTES. */
+    public const MAX_FAILED_LOGINS = 5;
+    public const LOCKOUT_MINUTES = 15;
+
     public function __construct(
         private readonly UserRepository $users,
         private readonly ActivityLogRepository $activityLogs
@@ -36,6 +40,17 @@ final class AuthService
         if ($user === null) {
             password_verify($password, self::DUMMY_HASH);
             throw HttpException::unauthorized('Invalid username/email or password.', 'INVALID_CREDENTIALS');
+        }
+
+        $failed = $this->activityLogs->countRecentFailedLogins((string) $user['id'], self::LOCKOUT_MINUTES);
+        if ($failed >= self::MAX_FAILED_LOGINS) {
+            throw HttpException::tooManyRequests(
+                sprintf(
+                    'Too many wrong passwords. This account is locked for %d minutes; try again later or ask an administrator to reset the password.',
+                    self::LOCKOUT_MINUTES
+                ),
+                'ACCOUNT_LOCKED'
+            );
         }
 
         $hash = (string) ($user['password_hash'] ?? '');

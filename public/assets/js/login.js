@@ -15,6 +15,7 @@ const passwordInput = document.getElementById('password');
 const toggleBtn = document.getElementById('btn-toggle-pw');
 const submitBtn = document.getElementById('btn-login');
 const errorBox = document.getElementById('login-error');
+const rememberBox = document.getElementById('remember');
 
 function redirectForRole(role) {
     if (role === 'admin') {
@@ -34,6 +35,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     } catch {
         // Not authenticated; remain on login page
+    }
+
+    // The server reads the "remember my username" cookie and returns it here.
+    try {
+        const res = await apiRequest('/auth/csrf');
+        if (res?.data?.csrf_token) setCsrfToken(res.data.csrf_token);
+        const remembered = res?.data?.remembered_username;
+        if (remembered) {
+            identifierInput.value = remembered;
+            rememberBox.checked = true;
+            passwordInput.focus();
+        }
+    } catch {
+        // Optional convenience only.
     }
 
     toggleBtn.addEventListener('click', () => {
@@ -62,7 +77,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const res = await apiRequest('/auth/login', {
                 method: 'POST',
-                body: { identifier, password },
+                body: { identifier, password, remember: rememberBox.checked },
             });
 
             if (res?.data?.csrf_token) {

@@ -285,12 +285,11 @@ $router->group('/v1/auth', [], static function (Router $r) use ($get, $requireAu
         $ctrl->login($req);
     });
 
-    $r->get('/csrf', static function (Request $req): void {
+    $r->get('/csrf', static function (Request $req) use ($get): void {
         SessionManager::start();
-        Response::ok([
-            'csrf_token' => SessionManager::getCsrfToken(),
-            'authenticated' => SessionManager::isAuthenticated(),
-        ], 'CSRF token issued.');
+        /** @var AuthController $ctrl */
+        $ctrl = $get('auth_controller');
+        $ctrl->csrf($req);
     });
 
     $r->get('/me', static function (Request $req) use ($get): void {
