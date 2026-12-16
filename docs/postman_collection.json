@@ -1,725 +1,4187 @@
 {
   "info": {
-    "_postman_id": "a7d9b4e1-84c3-4e92-b1a0-721f4390a130",
-    "name": "Routify — Davao-Mati Bus Tracking & Dispatch API (ITPE 130)",
-    "description": "Complete REST API collection for the Davao-Mati Bus Tracking and Dispatch Management System (PHP 8.1+ + Supabase PostgreSQL + Supabase Realtime).\n\nHow to use:\n1. Set {{baseUrl}} (default: http://localhost/davao-mati-bus-tracking/public/api/v1).\n2. Run 'Auth -> Login' first; the Test script automatically saves {{csrfToken}} and Postman stores the PHP session cookie.\n3. All write requests automatically include X-CSRF-Token: {{csrfToken}}.",
+    "_postman_id": "5e0c2b54-0c1f-4c8e-9a5e-2f3b9b7f1a11",
+    "name": "Routify API: full test run",
+    "description": "Automated tests for the Routify (Mati-Davao bus tracking) REST API.\n\nHOW TO RUN\n1. Import this collection and postman_environment.json, then pick the 'Routify' environment.\n2. In the environment set adminPassword (and optionally timekeeperUsername/timekeeperPassword).\n3. Right-click the collection > Run collection > Run. Keep the folder order: the requests pass IDs, the session cookie and the CSRF token to each other.\n\nWHAT IT CHANGES\nOnly test records it creates itself: one bus (PM-TEST-...) and one announcement, both deleted again in the same run. Tracking writes are tested only with invalid input, so no real trip is touched.\n\nIf a run stops halfway (e.g. after 'Create a test bus'), delete the PM-TEST bus from Buses & Drivers on the website.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "variable": [
-    { "key": "baseUrl", "value": "http://localhost/davao-mati-bus-tracking/public/api/v1" },
-    { "key": "csrfToken", "value": "" },
-    { "key": "operatingDate", "value": "2026-12-13" },
-    { "key": "busId", "value": "" },
-    { "key": "driverId", "value": "" },
-    { "key": "terminalId", "value": "" },
-    { "key": "routeId", "value": "" },
-    { "key": "segmentId", "value": "" },
-    { "key": "timekeeperId", "value": "" },
-    { "key": "dispatchId", "value": "" },
-    { "key": "tripId", "value": "" },
-    { "key": "tripCode", "value": "" },
-    { "key": "trackingUpdateId", "value": "" },
-    { "key": "correctionRequestId", "value": "" },
-    { "key": "delayReportId", "value": "" },
-    { "key": "announcementId", "value": "" }
-  ],
   "item": [
     {
-      "name": "1. Health & Authentication",
+      "name": "0. Health check",
       "item": [
         {
-          "name": "Health Check",
+          "name": "API is up",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/health"
-          }
-        },
-        {
-          "name": "Health Check (with DB Ping)",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/health?db=1"
-          }
-        },
-        {
-          "name": "Login (Admin or Timekeeper)",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
+          },
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const json = pm.response.json();",
-                  "if (json && json.data && json.data.csrf_token) {",
-                  "    pm.collectionVariables.set('csrfToken', json.data.csrf_token);",
-                  "}"
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"API is healthy.\"', () => pm.expect(body.message).to.eql('API is healthy.'));",
+                  "pm.test('body.data has the expected fields', () => pm.expect(body.data).to.include.keys('service', 'status', 'php_version', 'timezone', 'timestamp'));",
+                  "",
+                  "pm.test('status is \"ok\"', () => pm.expect(body.data.status).to.eql('ok'));",
+                  "pm.test('Responses are JSON', () => pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));",
+                  "pm.test('Security header X-Content-Type-Options: nosniff', () => pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff'));",
+                  "pm.test('API responses are not cached (Cache-Control: no-store)', () => pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store'));",
+                  "pm.test('Responds in under 5 s', () => pm.expect(pm.response.responseTime).to.be.below(5000));"
                 ]
               }
             }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"identifier\": \"admin\",\n  \"password\": \"YourAdminPassword123!\"\n}"
-            },
-            "url": "{{baseUrl}}/auth/login"
-          }
+          ]
         },
         {
-          "name": "Get Current User (/auth/me)",
+          "name": "Database is connected",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/health?db=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ],
+              "query": [
+                {
+                  "key": "db",
+                  "value": "1"
+                }
+              ]
+            }
+          },
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const json = pm.response.json();",
-                  "if (json && json.data && json.data.csrf_token) {",
-                  "    pm.collectionVariables.set('csrfToken', json.data.csrf_token);",
-                  "}"
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('PHP reached PostgreSQL (db_connected = true)', () => pm.expect(body.data.db_connected).to.eql(true));",
+                  "pm.test('Database name is returned', () => pm.expect(body.data.database).to.be.a('string').and.not.empty);"
                 ]
               }
             }
-          ],
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Security: blocked without login",
+      "item": [
+        {
+          "name": "Unknown route returns 404",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/auth/me"
-          }
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/this-route-does-not-exist",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "this-route-does-not-exist"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "Get CSRF Token",
+          "name": "GET /auth/me without a session -> 401",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/auth/csrf"
-          }
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
-          "name": "Change Password",
+          "name": "Admin list without a session -> 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create bus without a session -> 401",
           "request": {
             "method": "POST",
             "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
             ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"current_password\": \"OldPassword123!\",\n  \"new_password\": \"NewStrongPassword123!\",\n  \"confirm_password\": \"NewStrongPassword123!\"\n}"
-            },
-            "url": "{{baseUrl}}/auth/change-password"
-          }
+              "raw": "{\n  \"bus_number\": \"SHOULD-NOT-SAVE\",\n  \"plate_number\": \"NOPE-000\",\n  \"bus_type\": \"ac\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Nothing was created', () => pm.expect(body.data).to.be.undefined);"
+                ]
+              }
+            }
+          ]
         },
+        {
+          "name": "Tracking queue without a session -> 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "queue"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with empty body -> 422 validation",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Error code is VALIDATION_ERROR', () => pm.expect(body.error.code).to.eql('VALIDATION_ERROR'));",
+                  "",
+                  "pm.test('Field errors are listed', () => pm.expect(JSON.stringify(body.error.details || {})).to.include('password'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with wrong credentials -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Uses a username that does not exist, so running the collection never counts toward the admin account's 5-failure lockout.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"postman_no_such_user\",\n  \"password\": \"wrong-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "",
+                  "pm.test('No session data leaks on failure', () => pm.expect(body.data).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get CSRF token (anonymous)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"CSRF token issued.\"', () => pm.expect(body.message).to.eql('CSRF token issued.'));",
+                  "",
+                  "pm.test('A 64-character hex CSRF token is issued', () => pm.expect(body.data.csrf_token).to.match(/^[a-f0-9]{64}$/));",
+                  "pm.test('Not authenticated yet', () => pm.expect(body.data.authenticated).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Authentication (admin)",
+      "item": [
+        {
+          "name": "Login as admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\",\n  \"remember\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Signed in successfully.\"', () => pm.expect(body.message).to.eql('Signed in successfully.'));",
+                  "",
+                  "pm.test('Logged-in user is an admin', () => pm.expect(body.data.user.role).to.eql('admin'));",
+                  "pm.test('Password hash is never returned', () => {",
+                  "    pm.expect(JSON.stringify(body.data)).to.not.include('password_hash');",
+                  "});",
+                  "pm.test('A CSRF token comes back with the session', () => pm.expect(body.data.csrf_token).to.match(/^[a-f0-9]{64}$/));",
+                  "pm.test('Session cookie is HttpOnly', () => {",
+                  "    const cookies = pm.response.headers.filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value);",
+                  "    pm.expect(cookies.length, 'Set-Cookie header').to.be.above(0);",
+                  "    pm.expect(cookies.some(c => /httponly/i.test(c))).to.eql(true);",
+                  "});",
+                  "pm.test('\"Remember my username\" cookie is set', () => {",
+                  "    const cookies = pm.response.headers.filter(h => h.key.toLowerCase() === 'set-cookie').map(h => h.value);",
+                  "    pm.expect(cookies.some(c => c.startsWith('routify_remember_user='))).to.eql(true);",
+                  "});",
+                  "pm.collectionVariables.set('csrfToken', body.data.csrf_token);",
+                  "if (body.data.user.must_change_password) {",
+                  "    console.warn('This admin must change their password first; sign in on the website once to set a new one.');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Who am I (session check)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Authenticated session active.\"', () => pm.expect(body.message).to.eql('Authenticated session active.'));",
+                  "",
+                  "pm.test('Session belongs to the admin', () => pm.expect(body.data.user.username).to.eql(pm.variables.get('adminUsername')));",
+                  "pm.test('Session timeouts are reported', () => pm.expect(body.data.session).to.be.an('object'));",
+                  "pm.collectionVariables.set('csrfToken', body.data.csrf_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "CSRF token now shows authenticated + remembered username",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/csrf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "csrf"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('authenticated = true', () => pm.expect(body.data.authenticated).to.eql(true));",
+                  "pm.test('Cookie remembered the username', () => pm.expect(body.data.remembered_username).to.eql(pm.variables.get('adminUsername')));",
+                  "pm.collectionVariables.set('csrfToken', body.data.csrf_token);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Security: validation, CSRF and bad input",
+      "item": [
+        {
+          "name": "Write without CSRF token -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bus_number\": \"SHOULD-NOT-SAVE\",\n  \"plate_number\": \"NOPE-000\",\n  \"bus_type\": \"ac\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Error code is INVALID_CSRF_TOKEN', () => pm.expect(body.error.code).to.eql('INVALID_CSRF_TOKEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Write with a forged CSRF token -> 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bus_number\": \"SHOULD-NOT-SAVE\",\n  \"plate_number\": \"NOPE-000\",\n  \"bus_type\": \"ac\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.request.headers.upsert({ key: 'X-CSRF-Token', value: '0'.repeat(64) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Error code is INVALID_CSRF_TOKEN', () => pm.expect(body.error.code).to.eql('INVALID_CSRF_TOKEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create bus with missing/invalid fields -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plate_number\": \"\",\n  \"bus_type\": \"spaceship\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Error code is VALIDATION_ERROR', () => pm.expect(body.error.code).to.eql('VALIDATION_ERROR'));",
+                  "",
+                  "const details = JSON.stringify(body.error.details || {});",
+                  "pm.test('Reports bus_number as missing', () => pm.expect(details).to.include('bus_number'));",
+                  "pm.test('Reports bad bus_type', () => pm.expect(details).to.include('bus_type'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid ID format -> 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/not-a-uuid",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "not-a-uuid"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Valid ID that does not exist -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/00000000-0000-4000-8000-000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "00000000-0000-4000-8000-000000000000"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Invalid filter value -> 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses?status=flying",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "flying"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Wrong HTTP method -> 405",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 405', () => pm.response.to.have.status(405));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SQL injection text is treated as plain data",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses?search=' OR 1=1; DROP TABLE buses;--",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "' OR 1=1; DROP TABLE buses;--"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('No bus matches the injection string (prepared statements)', () => pm.expect(body.data.length).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Public / commuter API (no login needed)",
+      "item": [
+        {
+          "name": "Public config",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "config"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('body.data has the expected fields', () => pm.expect(body.data).to.include.keys('app_name', 'timezone', 'realtime_table'));",
+                  "",
+                  "pm.test('No server secrets exposed', () => {",
+                  "    const text = JSON.stringify(body.data).toLowerCase();",
+                  "    pm.expect(text).to.not.include('db_password');",
+                  "    pm.expect(text).to.not.include('service_role');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Routes with their stops",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/routes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "routes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('At least one route', () => pm.expect(body.data).to.be.an('array').that.is.not.empty);",
+                  "pm.test('Each route lists its stops in order', () => {",
+                  "    body.data.forEach(r => {",
+                  "        pm.expect(r).to.include.keys('route_code', 'name', 'direction', 'stops');",
+                  "        pm.expect(r.stops).to.be.an('array').that.is.not.empty;",
+                  "    });",
+                  "});",
+                  "pm.collectionVariables.set('routeCode', body.data[0].route_code);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Live trips today",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/trips?per_page=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "trips"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "50"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of trips', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('operating_date is in meta', () => pm.expect(body.meta.operating_date).to.match(/^\\d{4}-\\d{2}-\\d{2}$/));",
+                  "if (body.data.length) {",
+                  "    const t = body.data[0];",
+                  "    pm.test('Trip has bus, route and status fields', () => pm.expect(t).to.include.keys('trip_id', 'trip_code', 'bus_number', 'bus_type', 'route_code', 'trip_status', 'scheduled_departure'));",
+                  "    pm.collectionVariables.set('tripId', t.trip_id);",
+                  "    pm.collectionVariables.set('tripCode', t.trip_code);",
+                  "} else {",
+                  "    console.log('No trips today yet: trip detail tests will be skipped.');",
+                  "    pm.collectionVariables.unset('tripId');",
+                  "    pm.collectionVariables.unset('tripCode');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filter trips by bus type",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/trips?bus_type=ac",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "trips"
+              ],
+              "query": [
+                {
+                  "key": "bus_type",
+                  "value": "ac"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Only air-conditioned buses come back', () => body.data.forEach(t => pm.expect(t.bus_type).to.eql('ac')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "One trip by trip code",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/trips/{{tripCode}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "trips",
+                "{{tripCode}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('tripCode') && !pm.environment.get('tripCode')) {",
+                  "    console.log('Skipped: no trips today');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Returns the trip that was asked for', () => pm.expect(body.data.trip_code).to.eql(pm.collectionVariables.get('tripCode')));",
+                  "pm.test('Includes delays, announcements and ETAs', () => pm.expect(body.data).to.include.keys('active_delays', 'announcements'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same trip by trip ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/trips/{{tripId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "trips",
+                "{{tripId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('tripId') && !pm.environment.get('tripId')) {",
+                  "    console.log('Skipped: no trips today');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Trip ID lookup finds the same trip', () => pm.expect(body.data.trip_id).to.eql(pm.collectionVariables.get('tripId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown trip code -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/trips/NO-SUCH-TRIP-999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "trips",
+                "NO-SUCH-TRIP-999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Published announcements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/announcements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "announcements"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of announcements', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('Only published announcements are public', () => body.data.forEach(a => { if (a.status !== undefined) pm.expect(a.status).to.eql('published'); }));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Admin: read every list",
+      "item": [
+        {
+          "name": "Buses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Buses retrieved.\"', () => pm.expect(body.message).to.eql('Buses retrieved.'));",
+                  "",
+                  "pm.test('data is a list of buses', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "if (body.data.length) pm.test('Bus fields', () => pm.expect(body.data[0]).to.include.keys('id', 'bus_number', 'plate_number', 'bus_type', 'status', 'is_active'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Buses: page 1 of size 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses?page=1&per_page=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "per_page",
+                  "value": "2"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('per_page is respected', () => { pm.expect(body.meta.per_page).to.eql(2); pm.expect(body.data.length).to.be.at.most(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Drivers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/drivers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "drivers"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of drivers', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "if (body.data.length) { pm.test('Driver fields', () => pm.expect(body.data[0]).to.include.keys('id', 'full_name', 'license_number')); pm.collectionVariables.set('driverId', body.data[0].id); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Driver by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/drivers/{{driverId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "drivers",
+                "{{driverId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('driverId') && !pm.environment.get('driverId')) {",
+                  "    console.log('Skipped: no drivers');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Same driver comes back', () => pm.expect(body.data.id).to.eql(pm.collectionVariables.get('driverId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Terminals",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/terminals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "terminals"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of terminals', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('At least one terminal', () => pm.expect(body.data).to.not.be.empty);",
+                  "pm.test('Terminal fields', () => pm.expect(body.data[0]).to.include.keys('id', 'code', 'name', 'location', 'is_active'));",
+                  "pm.collectionVariables.set('terminalId', body.data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Terminal by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/terminals/{{terminalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "terminals",
+                "{{terminalId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Same terminal comes back', () => pm.expect(body.data.id).to.eql(pm.collectionVariables.get('terminalId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Routes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/routes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "routes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of routes', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('At least one route', () => pm.expect(body.data).to.not.be.empty);",
+                  "pm.collectionVariables.set('routeId', body.data[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Route by ID (stops + segment ETAs)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/routes/{{routeId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "routes",
+                "{{routeId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Same route comes back', () => pm.expect(body.data.id).to.eql(pm.collectionVariables.get('routeId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Timekeepers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/timekeepers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "timekeepers"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of timekeepers', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('Only timekeeper accounts are listed', () => body.data.forEach(u => pm.expect(u.role).to.eql('timekeeper')));",
+                  "pm.test('No password hashes leak', () => pm.expect(JSON.stringify(body.data)).to.not.include('password_hash'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Timekeeper assignments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/timekeeper-assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "timekeeper-assignments"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of assignments', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daily dispatches",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/dispatches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "dispatches"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of dispatches', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trips",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/trips",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "trips"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of trips', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "if (body.data.length) pm.test('Trip fields', () => pm.expect(body.data[0]).to.include.keys('id', 'trip_code', 'status', 'scheduled_departure'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trip by ID",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/trips/{{tripId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "trips",
+                "{{tripId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('tripId') && !pm.environment.get('tripId')) {",
+                  "    console.log('Skipped: no trips today');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Same trip comes back', () => pm.expect(body.data.id).to.eql(pm.collectionVariables.get('tripId')));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Timetable",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/timetable",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "timetable"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('data is a list', () => pm.expect(body.data).to.be.an('array'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delay reports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/delays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "delays"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of delay reports', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Correction requests",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/correction-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "correction-requests"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of correction requests', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delayed submissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/tracking/delayed-submissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "tracking",
+                "delayed-submissions"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of delayed submissions', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Announcements (all statuses)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of announcements', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Admin: bus create / read / update / delete",
+      "item": [
+        {
+          "name": "Create a test bus",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bus_number\": \"{{testBusNumber}}\",\n  \"plate_number\": \"{{testPlate}}\",\n  \"bus_type\": \"non_ac\",\n  \"notes\": \"Created by the Postman test run; deleted at the end of this folder.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = Date.now().toString().slice(-6);",
+                  "pm.collectionVariables.set('testBusNumber', 'PM-TEST-' + n);",
+                  "pm.collectionVariables.set('testPlate', 'pmt-' + n);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Bus created successfully.\"', () => pm.expect(body.message).to.eql('Bus created successfully.'));",
+                  "",
+                  "pm.test('Saved with a new UUID', () => pm.expect(body.data.id).to.match(/^[0-9a-f-]{36}$/));",
+                  "pm.test('Saved exactly what was sent', () => {",
+                  "    pm.expect(body.data.bus_number).to.eql(pm.collectionVariables.get('testBusNumber'));",
+                  "    pm.expect(body.data.bus_type).to.eql('non_ac');",
+                  "    pm.expect(body.data.status).to.eql('active');",
+                  "});",
+                  "pm.test('Plate number is stored in upper case', () => pm.expect(body.data.plate_number).to.eql(pm.collectionVariables.get('testPlate').toUpperCase()));",
+                  "pm.collectionVariables.set('busId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read it back from the database",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/{{busId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "{{busId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Bus retrieved.\"', () => pm.expect(body.message).to.eql('Bus retrieved.'));",
+                  "",
+                  "pm.test('The bus was really stored', () => {",
+                  "    pm.expect(body.data.id).to.eql(pm.collectionVariables.get('busId'));",
+                  "    pm.expect(body.data.bus_number).to.eql(pm.collectionVariables.get('testBusNumber'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "It shows up in a search",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses?search={{testBusNumber}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "{{testBusNumber}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Search finds exactly the test bus', () => {",
+                  "    pm.expect(body.data.length).to.eql(1);",
+                  "    pm.expect(body.data[0].id).to.eql(pm.collectionVariables.get('busId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Duplicate bus number -> 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bus_number\": \"{{testBusNumber}}\",\n  \"plate_number\": \"{{testPlate}}-2\",\n  \"bus_type\": \"ac\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Update it (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/{{busId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "{{busId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bus_number\": \"{{testBusNumber}}\",\n  \"plate_number\": \"{{testPlate}}\",\n  \"bus_type\": \"ac\",\n  \"notes\": \"Updated by Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Bus updated successfully.\"', () => pm.expect(body.message).to.eql('Bus updated successfully.'));",
+                  "",
+                  "pm.test('Changes were saved', () => {",
+                  "    pm.expect(body.data.bus_type).to.eql('ac');",
+                  "    pm.expect(body.data.notes).to.eql('Updated by Postman');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Change status (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/{{busId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "{{busId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"maintenance\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Status is now maintenance', () => pm.expect(body.data.status).to.eql('maintenance'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Status change is stored",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/{{busId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "{{busId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Reading again shows maintenance + AC', () => {",
+                  "    pm.expect(body.data.status).to.eql('maintenance');",
+                  "    pm.expect(body.data.bus_type).to.eql('ac');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Audit log recorded the changes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activity-logs?per_page=50",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "activity-logs"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "50"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of activity logs', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});",
+                  "",
+                  "const busId = pm.collectionVariables.get('busId');",
+                  "pm.test('Activity log has entries for the test bus', () => pm.expect(body.data.some(l => l.entity_id === busId)).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete it (DELETE)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/{{busId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "{{busId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Bus deleted.\"', () => pm.expect(body.message).to.eql('Bus deleted.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted bus is gone -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses/{{busId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses",
+                "{{busId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Admin: announcement flow (draft -> published -> public)",
+      "item": [
+        {
+          "name": "Create a draft announcement",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{testAnnTitle}}\",\n  \"content\": \"Automated API test. This is deleted at the end of the run.\",\n  \"category\": \"general_announcement\",\n  \"status\": \"draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('testAnnTitle', 'Postman test ' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Saved as draft', () => pm.expect(body.data.status).to.eql('draft'));",
+                  "pm.collectionVariables.set('announcementId', body.data.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Draft is NOT public yet",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/announcements?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "announcements"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "const id = pm.collectionVariables.get('announcementId');",
+                  "pm.test('Draft is hidden from commuters', () => pm.expect(body.data.some(a => a.id === id)).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit it (PUT)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements/{{announcementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements",
+                "{{announcementId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"{{testAnnTitle}}\",\n  \"content\": \"Automated API test (edited). This is deleted at the end of the run.\",\n  \"category\": \"service_advisory\",\n  \"status\": \"draft\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Category was changed', () => pm.expect(body.data.category).to.eql('service_advisory'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish it (PATCH status)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements/{{announcementId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements",
+                "{{announcementId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"published\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Now published', () => pm.expect(body.data.status).to.eql('published'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Published one IS public",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/announcements?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "announcements"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "const id = pm.collectionVariables.get('announcementId');",
+                  "pm.test('Commuters can now see it', () => pm.expect(body.data.some(a => a.id === id)).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bad category -> 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"x\",\n  \"content\": \"y\",\n  \"category\": \"not_a_category\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Error code is VALIDATION_ERROR', () => pm.expect(body.error.code).to.eql('VALIDATION_ERROR'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleting while published -> 409 (business rule)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements/{{announcementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements",
+                "{{announcementId}}"
+              ]
+            },
+            "description": "A published announcement must be archived before it can be deleted, so commuters never lose a notice by accident."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archive it (PATCH status)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements/{{announcementId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements",
+                "{{announcementId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"archived\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Now archived', () => pm.expect(body.data.status).to.eql('archived'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Archived one is no longer public",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/announcements?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "announcements"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "const id = pm.collectionVariables.get('announcementId');",
+                  "pm.test('Hidden from commuters after archiving', () => pm.expect(body.data.some(a => a.id === id)).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete it",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements/{{announcementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements",
+                "{{announcementId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted announcement -> 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/announcements/{{announcementId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "announcements",
+                "{{announcementId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deleted one is not public either",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/public/announcements?per_page=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "public",
+                "announcements"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "100"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "const id = pm.collectionVariables.get('announcementId');",
+                  "pm.test('Gone from the public list', () => pm.expect(body.data.some(a => a.id === id)).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "8. Tracking API (staff): read + validation only",
+      "item": [
+        {
+          "name": "Terminal queue (admin must name a terminal)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/queue?terminal_id={{terminalId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "queue"
+              ],
+              "query": [
+                {
+                  "key": "terminal_id",
+                  "value": "{{terminalId}}"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Terminal tracking queue retrieved.\"', () => pm.expect(body.message).to.eql('Terminal tracking queue retrieved.'));",
+                  "",
+                  "pm.test('Queue is for the requested terminal', () => pm.expect(body.data.terminal.id).to.eql(pm.collectionVariables.get('terminalId')));",
+                  "pm.test('Has trips list and count', () => {",
+                  "    pm.expect(body.data.trips).to.be.an('array');",
+                  "    pm.expect(body.data.trip_count).to.eql(body.data.trips.length);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Queue without terminal_id as admin -> 422",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "queue"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Trip timeline (State + Observer output)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/trips/{{tripId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "trips",
+                "{{tripId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('tripId') && !pm.environment.get('tripId')) {",
+                  "    console.log('Skipped: no trips today');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Timeline has trip, checkpoints, updates, delays and ETAs', () => pm.expect(body.data).to.include.keys('trip', 'checkpoints', 'tracking_updates', 'delay_reports', 'eta_snapshot'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record update with invalid event type -> 422 (nothing saved)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/trips/{{tripId}}/updates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "trips",
+                "{{tripId}}",
+                "updates"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"event_type\": \"teleport\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('tripId') && !pm.environment.get('tripId')) {",
+                  "    console.log('Skipped: no trips today');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Error code is VALIDATION_ERROR', () => pm.expect(body.error.code).to.eql('VALIDATION_ERROR'));",
+                  "",
+                  "pm.test('event_type is rejected', () => pm.expect(JSON.stringify(body.error.details)).to.include('event_type'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record update without CSRF -> 403 (nothing saved)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/trips/{{tripId}}/updates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "trips",
+                "{{tripId}}",
+                "updates"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"event_type\": \"departure\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('tripId') && !pm.environment.get('tripId')) {",
+                  "    console.log('Skipped: no trips today');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.test('Error code is INVALID_CSRF_TOKEN', () => pm.expect(body.error.code).to.eql('INVALID_CSRF_TOKEN'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Staff delay list",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/delays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "delays"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of delays', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Admin: dashboard and reports",
+      "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "dashboard"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('body.data has the expected fields', () => pm.expect(body.data).to.include.keys('operating_date', 'fleet_and_network', 'dispatches', 'trips_by_status', 'alerts'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daily operations report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/daily-operations",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "daily-operations"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('body.data has the expected fields', () => pm.expect(body.data).to.include.keys('period', 'summary', 'by_route'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delay analysis report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/delays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "delays"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('body.data has the expected fields', () => pm.expect(body.data).to.include.keys('period', 'delay_reports', 'delays_by_terminal'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Terminal activity report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/reports/terminals",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "reports",
+                "terminals"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('body.data has the expected fields', () => pm.expect(body.data).to.include.keys('operating_date', 'terminal_count', 'terminals'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Audit trail (activity logs)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activity-logs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "activity-logs"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('data is a list of activity logs', () => pm.expect(body.data).to.be.an('array'));",
+                  "pm.test('Pagination meta is present', () => {",
+                  "    pm.expect(body.meta).to.include.keys('page', 'per_page', 'total', 'total_pages');",
+                  "    pm.expect(body.meta.total).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Role check: timekeeper cannot use admin API (optional)",
+      "item": [
+        {
+          "name": "Log out admin first",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('timekeeperUsername') && !pm.environment.get('timekeeperUsername')) {",
+                  "    console.log('Skipped: no timekeeper login given');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Signed out successfully.\"', () => pm.expect(body.message).to.eql('Signed out successfully.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login as timekeeper",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{timekeeperUsername}}\",\n  \"password\": \"{{timekeeperPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('timekeeperUsername') && !pm.environment.get('timekeeperUsername')) {",
+                  "    console.log('Skipped: no timekeeper login given');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Role is timekeeper', () => pm.expect(body.data.user.role).to.eql('timekeeper'));",
+                  "pm.collectionVariables.set('csrfToken', body.data.csrf_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Timekeeper -> admin endpoint -> 403",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('timekeeperUsername') && !pm.environment.get('timekeeperUsername')) {",
+                  "    console.log('Skipped: no timekeeper login given');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Timekeeper sees only their own terminal queue",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tracking/queue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tracking",
+                "queue"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.collectionVariables.get('timekeeperUsername') && !pm.environment.get('timekeeperUsername')) {",
+                  "    console.log('Skipped: no timekeeper login given');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "",
+                  "pm.test('Queue terminal is filled in from the assignment', () => pm.expect(body.data.terminal.id).to.be.a('string'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "11. Logout ends the session",
+      "item": [
         {
           "name": "Logout",
           "request": {
             "method": "POST",
-            "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
-            "url": "{{baseUrl}}/auth/logout"
-          }
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "X-CSRF-Token",
+                "value": "{{csrfToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = true', () => pm.expect(body.success).to.eql(true));",
+                  "pm.test('Message is \"Signed out successfully.\"', () => pm.expect(body.message).to.eql('Signed out successfully.'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Session is gone -> 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin API blocked again -> 401",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/buses",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "buses"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('JSON envelope: success = false with an error object', () => {",
+                  "    pm.expect(body.success).to.eql(false);",
+                  "    pm.expect(body.error).to.be.an('object');",
+                  "    pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs after every request",
+          "pm.test('Response is JSON', () => pm.response.to.be.json);"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "csrfToken",
+      "value": ""
     },
     {
-      "name": "2. Public / Commuter (Read-Only, No Login)",
-      "item": [
-        {
-          "name": "Get Public Realtime Config",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/public/config"
-          }
-        },
-        {
-          "name": "List Active Routes & Checkpoints",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/public/routes"
-          }
-        },
-        {
-          "name": "List Live Public Trips",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/public/trips?operating_date={{operatingDate}}"
-          }
-        },
-        {
-          "name": "Get Public Trip Details (by Code or UUID)",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/public/trips/{{tripCode}}"
-          }
-        },
-        {
-          "name": "List Published Public Announcements",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/public/announcements"
-          }
-        }
-      ]
+      "key": "tripId",
+      "value": ""
     },
     {
-      "name": "3. Admin — Fleet, Network & Timekeepers",
-      "item": [
-        {
-          "name": "List Buses",
-          "request": { "method": "GET", "url": "{{baseUrl}}/admin/buses" }
-        },
-        {
-          "name": "Create Bus",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.id) pm.collectionVariables.set('busId', j.data.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"bus_number\": \"DM-101\",\n  \"plate_number\": \"LAD-4501\",\n  \"bus_type\": \"ac\",\n  \"seat_capacity\": 45,\n  \"status\": \"active\",\n  \"notes\": \"Primary Mati-Davao express unit\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/buses"
-          }
-        },
-        {
-          "name": "Update Bus Status",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"active\"\n}" },
-            "url": "{{baseUrl}}/admin/buses/{{busId}}/status"
-          }
-        },
-        {
-          "name": "List Drivers",
-          "request": { "method": "GET", "url": "{{baseUrl}}/admin/drivers" }
-        },
-        {
-          "name": "Create Driver",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.id) pm.collectionVariables.set('driverId', j.data.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"Juan Dela Cruz\",\n  \"license_number\": \"L02-18-004512\",\n  \"contact_number\": \"09171234567\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/drivers"
-          }
-        },
-        {
-          "name": "List Terminals (Checkpoints)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "const mati = (j?.data || []).find(t => t.code === 'MATI');",
-                  "if (mati) pm.collectionVariables.set('terminalId', mati.id);"
-                ]
-              }
-            }
-          ],
-          "request": { "method": "GET", "url": "{{baseUrl}}/admin/terminals" }
-        },
-        {
-          "name": "List Routes",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "const r = (j?.data || []).find(x => x.route_code === 'MATI-DAVAO');",
-                  "if (r) pm.collectionVariables.set('routeId', r.id);"
-                ]
-              }
-            }
-          ],
-          "request": { "method": "GET", "url": "{{baseUrl}}/admin/routes" }
-        },
-        {
-          "name": "Get Route Details (Stops & Segments)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.segments?.[0]?.id) pm.collectionVariables.set('segmentId', j.data.segments[0].id);"
-                ]
-              }
-            }
-          ],
-          "request": { "method": "GET", "url": "{{baseUrl}}/admin/routes/{{routeId}}" }
-        },
-        {
-          "name": "Configure Route Segment ETA Durations",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"segments\": [\n    { \"segment_order\": 1, \"estimated_duration_minutes\": 25 },\n    { \"segment_order\": 2, \"estimated_duration_minutes\": 20 }\n  ]\n}"
-            },
-            "url": "{{baseUrl}}/admin/routes/{{routeId}}/segments"
-          }
-        },
-        {
-          "name": "Create Timekeeper (with 1-to-1 Terminal Assignment)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.id) pm.collectionVariables.set('timekeeperId', j.data.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"full_name\": \"Mati Checkpoint Timekeeper\",\n  \"username\": \"tk_mati\",\n  \"email\": \"tk_mati@routify.local\",\n  \"password\": \"TempPass123!\",\n  \"terminal_id\": \"{{terminalId}}\",\n  \"must_change_password\": true\n}"
-            },
-            "url": "{{baseUrl}}/admin/timekeepers"
-          }
-        },
-        {
-          "name": "Assign / Reassign Timekeeper Terminal",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"terminal_id\": \"{{terminalId}}\"\n}" },
-            "url": "{{baseUrl}}/admin/timekeepers/{{timekeeperId}}/assignment"
-          }
-        },
-        {
-          "name": "Unassign Timekeeper Terminal",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
-            "url": "{{baseUrl}}/admin/timekeepers/{{timekeeperId}}/assignment"
-          }
-        },
-        {
-          "name": "Reset Timekeeper Password",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"new_password\": \"ResetPass123!\",\n  \"must_change_password\": true\n}"
-            },
-            "url": "{{baseUrl}}/admin/timekeepers/{{timekeeperId}}/reset-password"
-          }
-        }
-      ]
+      "key": "tripCode",
+      "value": ""
     },
     {
-      "name": "4. Admin — Daily Dispatches & Trip Scheduling",
-      "item": [
-        {
-          "name": "Create Daily Bus Dispatch",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.id) pm.collectionVariables.set('dispatchId', j.data.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"bus_id\": \"{{busId}}\",\n  \"operating_date\": \"{{operatingDate}}\",\n  \"default_driver_id\": \"{{driverId}}\",\n  \"remarks\": \"Regular morning dispatch\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/dispatches"
-          }
-        },
-        {
-          "name": "List Daily Dispatches",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/dispatches?operating_date={{operatingDate}}"
-          }
-        },
-        {
-          "name": "Schedule Trip",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.id) pm.collectionVariables.set('tripId', j.data.id);",
-                  "if (j?.data?.trip_code) pm.collectionVariables.set('tripCode', j.data.trip_code);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"daily_dispatch_id\": \"{{dispatchId}}\",\n  \"route_id\": \"{{routeId}}\",\n  \"scheduled_departure\": \"{{operatingDate}}T08:00:00+08:00\",\n  \"primary_driver_id\": \"{{driverId}}\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/trips"
-          }
-        },
-        {
-          "name": "List Trips",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/trips?operating_date={{operatingDate}}"
-          }
-        },
-        {
-          "name": "Update Trip Drivers",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"primary_driver_id\": \"{{driverId}}\",\n  \"relief_driver_ids\": []\n}"
-            },
-            "url": "{{baseUrl}}/admin/trips/{{tripId}}/personnel"
-          }
-        },
-        {
-          "name": "Cancel Trip",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"cancellation_reason\": \"Preventive mechanical inspection required prior to departure\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/trips/{{tripId}}/cancel"
-          }
-        }
-      ]
+      "key": "routeCode",
+      "value": ""
     },
     {
-      "name": "5. Staff — Checkpoint Tracking (State + Observer)",
-      "item": [
-        {
-          "name": "Get Terminal Queue",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/tracking/queue?operating_date={{operatingDate}}&terminal_id={{terminalId}}"
-          }
-        },
-        {
-          "name": "Get Trip Checkpoint Timeline",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/tracking/trips/{{tripId}}"
-          }
-        },
-        {
-          "name": "Log Origin Departure (Scheduled -> Departed)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.tracking_update?.id) pm.collectionVariables.set('trackingUpdateId', j.data.tracking_update.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"event_type\": \"departure\",\n  \"is_delayed_submission\": false\n}"
-            },
-            "url": "{{baseUrl}}/tracking/trips/{{tripId}}/updates"
-          }
-        },
-        {
-          "name": "Log Delayed Checkpoint Submission",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"event_type\": \"arrival\",\n  \"event_time\": \"{{operatingDate}}T09:15:00+08:00\",\n  \"is_delayed_submission\": true,\n  \"delay_reason\": \"Temporary mobile signal loss at checkpoint\"\n}"
-            },
-            "url": "{{baseUrl}}/tracking/trips/{{tripId}}/updates"
-          }
-        },
-        {
-          "name": "Admin — List Delayed Submissions",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/tracking/delayed-submissions"
-          }
-        }
-      ]
+      "key": "routeId",
+      "value": ""
     },
     {
-      "name": "6. Delays & Corrections (Append-Only Revisions)",
-      "item": [
-        {
-          "name": "Report Trip Delay (-> Delayed State)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.delay_report?.id) pm.collectionVariables.set('delayReportId', j.data.delay_report.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"terminal_id\": \"{{terminalId}}\",\n  \"estimated_delay_minutes\": 20,\n  \"reason\": \"Roadwork traffic congestion along highway\"\n}"
-            },
-            "url": "{{baseUrl}}/tracking/trips/{{tripId}}/delays"
-          }
-        },
-        {
-          "name": "Resolve Trip Delay (Restores Operational State)",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "X-CSRF-Token", "value": "{{csrfToken}}" }],
-            "url": "{{baseUrl}}/tracking/delays/{{delayReportId}}/resolve"
-          }
-        },
-        {
-          "name": "Submit Timestamp Correction Request",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.id) pm.collectionVariables.set('correctionRequestId', j.data.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"requested_event_time\": \"{{operatingDate}}T08:05:00+08:00\",\n  \"reason\": \"Bus exited bay 5 minutes later due to baggage loading\"\n}"
-            },
-            "url": "{{baseUrl}}/tracking/updates/{{trackingUpdateId}}/correction-requests"
-          }
-        },
-        {
-          "name": "Admin — Approve Correction Request (Appends Revision)",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"review_notes\": \"Verified against terminal logbook\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/correction-requests/{{correctionRequestId}}/approve"
-          }
-        },
-        {
-          "name": "Admin — Direct Audited Correction",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"corrected_event_time\": \"{{operatingDate}}T08:06:00+08:00\",\n  \"correction_reason\": \"Corrected per dispatch supervisor verification\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/tracking/updates/{{trackingUpdateId}}/correct"
-          }
-        },
-        {
-          "name": "Get Append-Only Revision History",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/tracking/updates/{{trackingUpdateId}}/revisions"
-          }
-        }
-      ]
+      "key": "terminalId",
+      "value": ""
     },
     {
-      "name": "7. Admin — Announcements, Dashboard & Reports",
-      "item": [
-        {
-          "name": "Create Announcement",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const j = pm.response.json();",
-                  "if (j?.data?.id) pm.collectionVariables.set('announcementId', j.data.id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"Weather Advisory Along Maco–Tagum\",\n  \"content\": \"Passengers are advised of slight delays due to heavy rainfall along Maco and Tagum checkpoints.\",\n  \"category\": \"service_advisory\",\n  \"status\": \"published\",\n  \"route_id\": \"{{routeId}}\"\n}"
-            },
-            "url": "{{baseUrl}}/admin/announcements"
-          }
-        },
-        {
-          "name": "Archive Announcement",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "X-CSRF-Token", "value": "{{csrfToken}}" }
-            ],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"archived\"\n}" },
-            "url": "{{baseUrl}}/admin/announcements/{{announcementId}}/status"
-          }
-        },
-        {
-          "name": "Admin Dashboard KPIs",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/dashboard?operating_date={{operatingDate}}"
-          }
-        },
-        {
-          "name": "Daily Operations Report",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/reports/daily-operations?date_from={{operatingDate}}&date_to={{operatingDate}}"
-          }
-        },
-        {
-          "name": "Delay Analysis Report",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/reports/delays?date_from={{operatingDate}}&date_to={{operatingDate}}"
-          }
-        },
-        {
-          "name": "Terminal Activity & Staffing Report",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/reports/terminals?operating_date={{operatingDate}}"
-          }
-        },
-        {
-          "name": "System Activity Audit Logs",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/admin/activity-logs?per_page=30"
-          }
-        }
-      ]
+      "key": "driverId",
+      "value": ""
+    },
+    {
+      "key": "busId",
+      "value": ""
+    },
+    {
+      "key": "announcementId",
+      "value": ""
+    },
+    {
+      "key": "testBusNumber",
+      "value": ""
+    },
+    {
+      "key": "testPlate",
+      "value": ""
+    },
+    {
+      "key": "testAnnTitle",
+      "value": ""
     }
   ]
 }

@@ -123,7 +123,7 @@ Shields commuter-facing endpoints from coordinating multiple internal repositori
 |---|---|
 | 1. Project relevance & problem-solving | See **The Problem** above: real Mati–Davao commuters, no GPS needed, live map + ETAs + fares + advisories. |
 | 2. Design patterns (2 Behavioral + 2 Structural) | **Behavioral:** **State** (`src/Patterns/State/`, 7 trip states) & **Observer** (`src/Patterns/Observer/`, live feed + audit log). **Structural:** **Decorator** (`src/Patterns/Decorator/`, `BaseSegmentEtaCalculator` + `DelayAdjustedEtaDecorator`) & **Facade** (`src/Patterns/Facade/`, `CommuterTrackingFacade`). Supporting Creational: **Factory** (`TripStateFactory`) & **Singleton** (`Config\Database::getConnection()`). |
-| 3. API development | Versioned REST API in `public/api/index.php` using **GET, POST, PUT, PATCH and DELETE** (e.g. `PUT /v1/admin/buses/{id}`, `DELETE /v1/admin/buses/{id}`), consistent JSON envelopes and proper status codes (200/201/401/403/404/409/422/429). Postman collection in `docs/postman_collection.json`. |
+| 3. API development | Versioned REST API in `public/api/index.php` using **GET, POST, PUT, PATCH and DELETE** (e.g. `PUT /v1/admin/buses/{id}`, `DELETE /v1/admin/buses/{id}`), consistent JSON envelopes and proper status codes (200/201/401/403/404/409/422/429). Postman collection with automated tests in `docs/postman_collection.json`. |
 | 4. API security | Server-side validation (`Core\Validator`), PDO prepared statements, role middleware (admin / timekeeper / public), CSRF tokens on every write, bcrypt password hashing, login lockout, session fixation protection, no secrets in the browser, Postgres RLS, security headers. |
 | 5. Authentication & integration | PHP session login for admins and timekeepers with forced password change and idle/absolute timeouts. Integrations: **Supabase** PostgreSQL + **Supabase Realtime** (live map updates), **Leaflet + OpenStreetMap** maps, Render (Docker) hosting. |
 | 6. Server-side & client-side scripting | PHP 8 for all business logic and the API; vanilla JavaScript (ES modules) for the dynamic UI, live updates, client-side form validation and the fare calculator. |
@@ -146,7 +146,8 @@ Shields commuter-facing endpoints from coordinating multiple internal repositori
 │   └── seeds/
 │       └── 001_seed_initial_routes.sql
 ├── docs/
-│   └── postman_collection.json
+│   ├── postman_collection.json
+│   └── postman_environment.json
 ├── public/
 │   ├── index.html                  # Public Commuter Live Tracker (No login)
 │   ├── login.html                  # Staff Sign In (Admin & Timekeeper)
@@ -211,11 +212,12 @@ C:\xampp\php\php.exe scripts\create_admin.php
 
 ## Testing with Postman
 
-1. Import `docs/postman_collection.json` into Postman.
-2. Verify the collection variable `baseUrl` matches your environment (default: `http://localhost/davao-mati-bus-tracking/public/api/v1`).
-3. Run **1. Health & Authentication → Login** with your Admin credentials.
-   - Postman automatically stores the PHP session cookie (`DMBTS_SESSID`) and captures `csrf_token` into `{{csrfToken}}`.
-4. Run requests sequentially across Folders 2–7; creation endpoints automatically save IDs (`{{busId}}`, `{{driverId}}`, `{{dispatchId}}`, `{{tripId}}`, etc.) into collection variables.
+1. Import `docs/postman_collection.json` and `docs/postman_environment.json` into Postman, then select the **Routify** environment.
+2. In the environment, set `baseUrl` to your site plus `/api/v1` (e.g. `https://your-service-name.onrender.com/api/v1`, or `http://localhost/davao-mati-bus-tracking/public/api/v1` on XAMPP) and fill in `adminPassword`. `timekeeperUsername`/`timekeeperPassword` are optional and enable the role check.
+3. Right-click the collection → **Run collection** and keep the folder order. Every request has tests (status codes, JSON envelope, saved data read back), and IDs, the session cookie and the CSRF token are passed along automatically.
+4. The run only changes data it creates itself: one `PM-TEST-…` bus and one test announcement, both deleted again before it ends. Tracking writes are tested with invalid input only, so no real trip is touched.
+
+Command line: `npx newman run docs/postman_collection.json -e docs/postman_environment.json --env-var adminPassword=...`
 
 ---
 
