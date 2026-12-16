@@ -1,434 +1,632 @@
 /**
- * Public / Commuter Live Bus Tracking Portal Controller
- * No authentication required. Subscribes directly to public.public_tracking_feed via Supabase Realtime.
+ * Public / Commuter Portal Controller (no login required)
+ * - Service advisories from published announcements
+ * - Selection-based trip finder: direction → boarding terminal → destination terminal
+ * - Available buses for today's operating date, filtered from real trip records
+ * - Live corridor map (buses shown at last reported checkpoint)
+ * - Realtime updates via Supabase Realtime on public.public_tracking_feed
  */
 
 import {
     apiRequest,
     escapeHtml,
-    formatCategoryLabel,
+    formatDateLong,
     formatDateTime,
     formatErrorDetails,
+    formatRelative,
     formatTime,
-    renderBusTypeBadge,
+    parseTimestamp,
     renderStatusBadge,
-    showToast,
     todayLocalDate,
 } from './api.js';
 import { subscribeToPublicTrackingFeed } from './realtime.js';
+import { busIdentity, categoryMeta, emptyState } from './ui.js';
+import {
+    createCorridorMap,
+    deriveJourney,
+    describeLastReport,
+    durationLabel,
+    lastKnownPosition,
+    passengerBadge,
+    renderJourneyTimeline,
+    renderProgressBar,
+} from './corridor.js';
 
-let tripsCache = [];
-let routesCache = [];
-let openTripId = null;
-let detailModal = null;
-let searchDebounce = null;
+const STORAGE_KEY = 'routify.trip-finder.v1';
 
-const els = {
-    search: document.getElementById('filter-search'),
-    date: document.getElementById('filter-date'),
-    route: document.getElementById('filter-route'),
-    busType: document.getElementById('filter-bus-type'),
-    status: document.getElementById('filter-status'),
-    corridorPills: document.getElementById('corridor-pills'),
-    lastRefreshed: document.getElementById('last-refreshed-label'),
-    btnRefresh: document.getElementById('btn-refresh'),
-    annSection: document.getElementById('announcements-section'),
-    annCount: document.getElementById('announcements-count'),
-    annList: document.getElementById('announcements-list'),
-    statTotal: document.getElementById('stat-total'),
-    statActive: document.getElementById('stat-active'),
-    statDelayed: document.getElementById('stat-delayed'),
-    statCompleted: document.getElementById('stat-completed'),
-    loading: document.getElementById('trips-loading'),
-    empty: document.getElementById('trips-empty'),
-    grid: document.getElementById('trips-grid'),
-    detailCode: document.getElementById('detail-trip-code'),
-    detailSub: document.getElementById('detail-route-subtitle'),
-    detailBody: document.getElementById('detail-modal-body'),
+const state = {
+    routes: [],
+    routeCode: null,
+    board: null,
+    dest: null,
+    trips: [],
+    plates: new Map(),
+    operatingDate: todayLocalDate(),
+    openTripId: null,
+    showPassed: false,
+    announcements: [],
 };
 
+const els = {
+    advisories: document.getElementById('advisories'),
+    todayLabel: document.getElementById('today-label'),
+    direction: document.getElementById('direction-control'),
+    board: document.getElementById('board-select'),
+    dest: document.getElementById('dest-select'),
+    swap: document.getElementById('btn-swap'),
+    refresh: document.getElementById('btn-refresh'),
+    lastRefreshed: document.getElementById('last-refreshed-label'),
+    results: document.getElementById('results'),
+    resultsTitle: document.getElementById('results-title'),
+    resultsCount: document.getElementById('results-count'),
+    passed: document.getElementById('results-passed'),
+    detail: document.getElementById('tripDetail'),
+    detailTitle: document.getElementById('detail-title'),
+    detailSub: document.getElementById('detail-subtitle'),
+    detailBody: document.getElementById('detail-body'),
+};
+
+let map = null;
+let detailCanvas = null;
+let advisoryModal = null;
+let lastUpdatedAt = null;
+
 document.addEventListener('DOMContentLoaded', async () => {
-    detailModal = new window.bootstrap.Modal(document.getElementById('tripDetailModal'));
-    document.getElementById('tripDetailModal').addEventListener('hidden.bs.modal', () => {
-        openTripId = null;
+    els.todayLabel.textContent = formatDateLong(state.operatingDate);
+    detailCanvas = new window.bootstrap.Offcanvas(els.detail);
+    els.detail.addEventListener('hidden.bs.offcanvas', () => {
+        state.openTripId = null;
+        map?.select(null);
+        renderResults();
     });
+    advisoryModal = new window.bootstrap.Modal(document.getElementById('advisoryModal'));
 
-    els.date.value = todayLocalDate();
-    bindFilters();
+    map = createCorridorMap(document.getElementById('corridor-map'), {
+        onBusClick: (tripId) => openTripDetail(tripId),
+        legendCollapsed: true,
+        legendPosition: 'top-left',
+        // On small screens the finder card overlaps the bottom of the map
+        fitPadding: () => (window.matchMedia('(max-width: 991.98px)').matches
+            ? { topLeft: [24, 48], bottomRight: [70, 64] }
+            : { topLeft: [40, 40], bottomRight: [100, 40] }),
+    });
+    window.addEventListener('resize', debounce(() => map.fit?.(), 250));
 
+    bindControls();
     await Promise.all([loadRoutes(), loadAnnouncements(), loadTrips()]);
+    renderAll();
 
-    await subscribeToPublicTrackingFeed({
-        onChange: handleRealtimeUpdate,
-    });
+    await subscribeToPublicTrackingFeed({ onChange: handleRealtimeUpdate });
+
+    // Keep relative times fresh, roll over to the new operating date after midnight,
+    // and re-sync periodically in case a realtime message was missed.
+    setInterval(() => {
+        if (todayLocalDate() !== state.operatingDate) {
+            state.operatingDate = todayLocalDate();
+            els.todayLabel.textContent = formatDateLong(state.operatingDate);
+            loadTrips().then(renderAll);
+            loadAnnouncements();
+            return;
+        }
+        renderResults();
+        renderUpdatedLabel();
+    }, 60_000);
+    setInterval(() => { loadTrips().then(renderAll); }, 180_000);
 });
 
-function bindFilters() {
-    els.search.addEventListener('input', () => {
-        clearTimeout(searchDebounce);
-        searchDebounce = setTimeout(() => loadTrips(), 280);
-    });
-
-    [els.date, els.route, els.busType, els.status].forEach((el) => {
-        el.addEventListener('change', () => {
-            renderCorridorStrip();
-            loadTrips();
-        });
-    });
-
-    els.btnRefresh.addEventListener('click', () => {
-        loadTrips();
-        loadAnnouncements();
-    });
+function debounce(fn, ms) {
+    let t = null;
+    return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
 }
+
+/* ------------------------------------------------------------------------
+ * Data loading
+ * ---------------------------------------------------------------------- */
 
 async function loadRoutes() {
     try {
         const res = await apiRequest('/public/routes');
-        routesCache = res.data || [];
-
-        els.route.innerHTML = '<option value="">All Directions</option>';
-        for (const r of routesCache) {
-            const opt = document.createElement('option');
-            opt.value = r.route_code;
-            opt.textContent = `${r.name} (${r.route_code})`;
-            els.route.appendChild(opt);
-        }
-
-        renderCorridorStrip();
+        state.routes = (res.data || []).filter((r) => Array.isArray(r.stops) && r.stops.length >= 2);
+        // Mati → Davao first when present, then the rest by name
+        state.routes.sort((a, b) => (a.stops[0].code === 'MATI' ? -1 : b.stops[0].code === 'MATI' ? 1 : a.name.localeCompare(b.name)));
+        restoreSelection();
     } catch (err) {
-        els.corridorPills.textContent = 'Unable to load route checkpoints.';
-    }
-}
-
-function renderCorridorStrip() {
-    const selectedCode = els.route.value;
-    const route = routesCache.find((r) => r.route_code === selectedCode) || routesCache[0];
-    if (!route || !Array.isArray(route.stops)) {
-        els.corridorPills.textContent = 'No active routes found.';
-        return;
-    }
-
-    const stopsHtml = route.stops
-        .map((s) => `<span class="badge text-bg-light border text-dark fw-normal">${escapeHtml(s.name)}</span>`)
-        .join('<i class="bi bi-chevron-right text-muted" style="font-size:0.65rem;"></i>');
-
-    els.corridorPills.innerHTML = `
-        <span class="fw-semibold text-primary me-1"><i class="bi bi-signpost-2 me-1"></i>${escapeHtml(route.name)}:</span>
-        ${stopsHtml}
-    `;
-}
-
-async function loadAnnouncements() {
-    try {
-        const res = await apiRequest('/public/announcements?per_page=10');
-        const items = res.data || [];
-
-        if (items.length === 0) {
-            els.annSection.classList.add('d-none');
-            return;
-        }
-
-        els.annSection.classList.remove('d-none');
-        els.annCount.textContent = String(items.length);
-        els.annList.innerHTML = items.map((a) => `
-            <div class="p-2 rounded bg-light border">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-1">
-                    <span class="fw-semibold text-dark">${escapeHtml(a.title)}</span>
-                    <div class="d-flex align-items-center gap-1">
-                        <span class="badge text-bg-secondary">${escapeHtml(formatCategoryLabel(a.category))}</span>
-                        ${a.route_code ? `<span class="badge text-bg-primary">${escapeHtml(a.route_code)}</span>` : ''}
-                        ${a.trip_code ? `<span class="badge text-bg-dark">${escapeHtml(a.trip_code)}</span>` : ''}
-                    </div>
-                </div>
-                <p class="mb-1 small text-secondary">${escapeHtml(a.content)}</p>
-                <div class="text-muted" style="font-size:0.75rem;">
-                    Posted ${escapeHtml(formatDateTime(a.published_at))}
-                    ${a.expires_at ? ` · Valid until ${escapeHtml(formatDateTime(a.expires_at))}` : ''}
-                </div>
-            </div>
-        `).join('');
-    } catch {
-        els.annSection.classList.add('d-none');
+        els.results.innerHTML = `<div class="rt-card">${emptyState({ icon: 'bi-wifi-off', title: 'Routes could not be loaded', text: formatErrorDetails(err) })}</div>`;
     }
 }
 
 async function loadTrips() {
-    els.loading.classList.remove('d-none');
-    els.empty.classList.add('d-none');
-
-    const params = new URLSearchParams();
-    params.set('per_page', '100');
-    if (els.date.value) params.set('operating_date', els.date.value);
-    if (els.route.value) params.set('route_code', els.route.value);
-    if (els.busType.value) params.set('bus_type', els.busType.value);
-    if (els.status.value) params.set('status', els.status.value);
-    if (els.search.value.trim()) params.set('search', els.search.value.trim());
-
     try {
-        const res = await apiRequest(`/public/trips?${params.toString()}`);
-        tripsCache = res.data || [];
-        renderTrips();
-        els.lastRefreshed.textContent = `Updated ${new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+        const items = [];
+        for (let page = 1; page <= 10; page += 1) {
+            const res = await apiRequest(`/public/trips?operating_date=${encodeURIComponent(state.operatingDate)}&per_page=100&page=${page}`);
+            items.push(...(res.data || []));
+            if (page >= (res.meta?.total_pages ?? 1)) break;
+        }
+        state.trips = items;
+        items.forEach((t) => { if (t.plate_number) state.plates.set(t.trip_id, t.plate_number); });
+        lastUpdatedAt = new Date();
+        renderUpdatedLabel();
     } catch (err) {
-        showToast(formatErrorDetails(err), 'danger');
-    } finally {
-        els.loading.classList.add('d-none');
+        els.lastRefreshed.innerHTML = `<i class="bi bi-exclamation-triangle me-1 text-warning"></i>${escapeHtml(formatErrorDetails(err))}`;
     }
 }
 
-function renderTrips() {
-    const total = tripsCache.length;
-    const active = tripsCache.filter((t) => ['departed', 'in_transit', 'arrived'].includes(t.trip_status)).length;
-    const delayed = tripsCache.filter((t) => t.trip_status === 'delayed').length;
-    const completed = tripsCache.filter((t) => t.trip_status === 'completed').length;
-
-    els.statTotal.textContent = String(total);
-    els.statActive.textContent = String(active);
-    els.statDelayed.textContent = String(delayed);
-    els.statCompleted.textContent = String(completed);
-
-    if (total === 0) {
-        els.grid.innerHTML = '';
-        els.empty.classList.remove('d-none');
-        return;
+async function loadAnnouncements() {
+    try {
+        const res = await apiRequest('/public/announcements?per_page=20');
+        state.announcements = res.data || [];
+    } catch {
+        state.announcements = [];
     }
+    renderAdvisories();
+}
 
-    els.empty.classList.add('d-none');
-    els.grid.innerHTML = tripsCache.map((trip) => renderTripCard(trip)).join('');
+/* ------------------------------------------------------------------------
+ * Trip finder controls
+ * ---------------------------------------------------------------------- */
 
-    els.grid.querySelectorAll('[data-trip-id]').forEach((card) => {
-        card.addEventListener('click', () => openTripDetail(card.getAttribute('data-trip-id')));
+function currentRoute() {
+    return state.routes.find((r) => r.route_code === state.routeCode) || state.routes[0] || null;
+}
+
+function restoreSelection() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { /* ignore */ }
+    const route = state.routes.find((r) => r.route_code === saved.routeCode) || state.routes[0];
+    if (!route) return;
+    state.routeCode = route.route_code;
+    const codes = route.stops.map((s) => s.code);
+    const bIdx = codes.indexOf(saved.board);
+    const dIdx = codes.indexOf(saved.dest);
+    state.board = bIdx >= 0 && bIdx < codes.length - 1 ? saved.board : codes[0];
+    state.dest = dIdx > codes.indexOf(state.board) ? saved.dest : codes[codes.length - 1];
+}
+
+function persistSelection() {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ routeCode: state.routeCode, board: state.board, dest: state.dest }));
+    } catch { /* storage unavailable */ }
+}
+
+function bindControls() {
+    els.direction.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-route]');
+        if (!btn || btn.dataset.route === state.routeCode) return;
+        switchDirection(btn.dataset.route, { keepTerminals: false });
+    });
+
+    els.board.addEventListener('change', () => {
+        state.board = els.board.value;
+        const route = currentRoute();
+        const codes = route.stops.map((s) => s.code);
+        if (codes.indexOf(state.dest) <= codes.indexOf(state.board)) state.dest = codes[codes.length - 1];
+        onSelectionChanged();
+    });
+
+    els.dest.addEventListener('change', () => {
+        state.dest = els.dest.value;
+        onSelectionChanged();
+    });
+
+    // Swap reverses the trip: same two terminals, opposite direction route
+    els.swap.addEventListener('click', () => {
+        const route = currentRoute();
+        const reverse = state.routes.find((r) => r.route_code !== route.route_code
+            && r.stops.some((s) => s.code === state.dest) && r.stops.some((s) => s.code === state.board)
+            && r.stops.findIndex((s) => s.code === state.dest) < r.stops.findIndex((s) => s.code === state.board));
+        if (!reverse) return;
+        const [b, d] = [state.dest, state.board];
+        state.routeCode = reverse.route_code;
+        state.board = b;
+        state.dest = d;
+        onSelectionChanged();
+    });
+
+    els.refresh.addEventListener('click', async () => {
+        els.refresh.disabled = true;
+        await Promise.all([loadTrips(), loadAnnouncements()]);
+        renderAll();
+        els.refresh.disabled = false;
+    });
+
+    els.results.addEventListener('click', onResultClick);
+    els.passed.addEventListener('click', (e) => {
+        if (e.target.closest('[data-toggle-passed]')) {
+            state.showPassed = !state.showPassed;
+            renderResults();
+            return;
+        }
+        onResultClick(e);
+    });
+
+    els.advisories.addEventListener('click', (e) => {
+        const card = e.target.closest('[data-adv-index]');
+        if (card) openAdvisory(state.announcements[Number(card.dataset.advIndex)]);
     });
 }
 
-function renderTripCard(trip) {
-    const stops = Array.isArray(trip.eta_snapshot) ? trip.eta_snapshot : [];
-    const totalStops = stops.length || 11;
-    const currentSeq = Number(trip.latest_sequence_order || 0);
-    const pct = trip.trip_status === 'completed'
-        ? 100
-        : (currentSeq > 0 ? Math.min(100, Math.round((currentSeq / totalStops) * 100)) : 0);
+function onResultClick(e) {
+    const card = e.target.closest('[data-trip-id]');
+    if (card) openTripDetail(card.dataset.tripId);
+}
 
-    const latestCheckpointText = trip.latest_terminal_name
-        ? `${escapeHtml(trip.latest_terminal_name)} (${escapeHtml(trip.latest_event_type || 'update')} at ${escapeHtml(formatTime(trip.latest_event_time))})`
-        : 'Awaiting origin departure';
+function switchDirection(routeCode, { keepTerminals }) {
+    const route = state.routes.find((r) => r.route_code === routeCode);
+    if (!route) return;
+    state.routeCode = routeCode;
+    const codes = route.stops.map((s) => s.code);
+    if (!keepTerminals || codes.indexOf(state.dest) <= codes.indexOf(state.board)) {
+        state.board = codes[0];
+        state.dest = codes[codes.length - 1];
+    }
+    onSelectionChanged();
+}
 
-    const nextStop = stops.find((s) => s.status === 'upcoming');
-    const nextEtaText = nextStop
-        ? (nextStop.estimated_arrival
-            ? `${escapeHtml(nextStop.terminal_name)} · ETA ${escapeHtml(formatTime(nextStop.estimated_arrival))}`
-            : `${escapeHtml(nextStop.terminal_name)} · ETA not configured`)
-        : (trip.trip_status === 'completed' ? 'Arrived at final destination' : '—');
+function onSelectionChanged() {
+    persistSelection();
+    renderAll();
+}
+
+/* ------------------------------------------------------------------------
+ * Rendering
+ * ---------------------------------------------------------------------- */
+
+function renderAll() {
+    renderFinder();
+    renderResults();
+    renderMap();
+}
+
+function renderFinder() {
+    const route = currentRoute();
+    if (!route) return;
+
+    els.direction.innerHTML = state.routes.map((r) => `
+        <button type="button" data-route="${escapeHtml(r.route_code)}" class="${r.route_code === route.route_code ? 'active' : ''}" aria-pressed="${r.route_code === route.route_code}">
+            ${escapeHtml(r.stops[0].name)} <i class="bi bi-arrow-right"></i> ${escapeHtml(r.stops[r.stops.length - 1].name)}
+        </button>`).join('');
+
+    const codes = route.stops.map((s) => s.code);
+    const bIdx = codes.indexOf(state.board);
+    els.board.innerHTML = route.stops.slice(0, -1).map((s) =>
+        `<option value="${escapeHtml(s.code)}" ${s.code === state.board ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+    els.dest.innerHTML = route.stops.slice(bIdx + 1).map((s) =>
+        `<option value="${escapeHtml(s.code)}" ${s.code === state.dest ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('');
+}
+
+function journeysForSelection() {
+    const route = currentRoute();
+    if (!route) return [];
+    return state.trips
+        .filter((t) => t.route_code === route.route_code)
+        .map((t) => ({ trip: withPlate(t), j: deriveJourney(t, state.board, state.dest) }))
+        .filter((x) => x.j !== null);
+}
+
+function withPlate(t) {
+    return t.plate_number ? t : { ...t, plate_number: state.plates.get(t.trip_id) || null };
+}
+
+function sortTime(x) {
+    const v = x.j.departAt.time || x.trip.scheduled_departure;
+    return parseTimestamp(v)?.getTime() || 0;
+}
+
+function renderResults() {
+    const route = currentRoute();
+    if (!route) return;
+    const boardName = route.stops.find((s) => s.code === state.board)?.name || '';
+    const destName = route.stops.find((s) => s.code === state.dest)?.name || '';
+
+    const all = journeysForSelection();
+    const upcoming = all.filter((x) => !x.j.passed && x.j.statusKey !== 'cancelled').sort((a, b) => sortTime(a) - sortTime(b));
+    const cancelled = all.filter((x) => x.j.statusKey === 'cancelled').sort((a, b) => sortTime(a) - sortTime(b));
+    const passed = all.filter((x) => x.j.passed).sort((a, b) => sortTime(b) - sortTime(a));
+
+    els.resultsTitle.textContent = `Buses from ${boardName} to ${destName}`;
+    els.resultsCount.textContent = upcoming.length ? `${upcoming.length} upcoming` : '';
+
+    if (upcoming.length === 0 && cancelled.length === 0) {
+        const anyToday = state.trips.some((t) => t.route_code === route.route_code);
+        els.results.innerHTML = `<div class="rt-card">${emptyState(anyToday
+            ? { icon: 'bi-moon-stars', title: `No more buses from ${boardName} today`, text: `All of today's ${route.stops[0].name} → ${route.stops[route.stops.length - 1].name} trips have already left ${boardName}. Check back tomorrow or see the buses that already passed below.` }
+            : { icon: 'bi-calendar-x', title: 'No trips scheduled yet', text: `There are no ${route.stops[0].name} → ${route.stops[route.stops.length - 1].name} trips on today's schedule. Check the advisories above for service changes.` })}</div>`;
+    } else {
+        els.results.innerHTML = [...upcoming, ...cancelled].map((x) => renderBusCard(x, boardName, destName)).join('');
+    }
+
+    if (passed.length) {
+        els.passed.innerHTML = `
+            <button type="button" class="rt-collapse-toggle" data-toggle-passed aria-expanded="${state.showPassed}">
+                <i class="bi bi-chevron-${state.showPassed ? 'up' : 'down'}"></i>
+                ${passed.length} bus${passed.length === 1 ? '' : 'es'} already left ${escapeHtml(boardName)} today
+            </button>
+            ${state.showPassed ? `<div class="rt-results mt-2">${passed.map((x) => renderBusCard(x, boardName, destName, true)).join('')}</div>` : ''}`;
+    } else {
+        els.passed.innerHTML = '';
+    }
+}
+
+function renderBusCard({ trip, j }, boardName, destName, muted = false) {
+    const cancelled = j.statusKey === 'cancelled';
+    const departTime = j.departAt.time ? formatTime(j.departAt.time) : null;
+    const arriveTime = j.arriveAt.time ? formatTime(j.arriveAt.time) : null;
+    const dur = durationLabel(j.departAt.time, j.arriveAt.time);
+    const departCaption = j.overdueDeparture && j.departAt.kind === 'scheduled'
+        ? `Was due to leave ${boardName}`
+        : {
+            actual: `Left ${boardName}`,
+            scheduled: `Departs ${boardName}`,
+            arrived: `At ${boardName} since`,
+            estimated: j.departAt.overdue ? `Expected at ${boardName} · overdue` : `Expected at ${boardName}`,
+            planned: `Planned at ${boardName}`,
+            unknown: `${boardName}`,
+        }[j.departAt.kind];
+    const arriveCaption = {
+        actual: `Arrived ${destName}`,
+        estimated: j.arriveAt.overdue ? `Est. arrival ${destName} · overdue` : `Est. arrival ${destName}`,
+        planned: `Planned at ${destName}`,
+        scheduled: `Expected at ${destName}`,
+        unknown: `${destName}`,
+    }[j.arriveAt.kind];
+    const reportLine = j.overdueDeparture
+        ? `No departure reported yet from ${lastKnownPosition(trip).stop?.terminal_name || 'origin'}`
+        : null;
+    const pos = lastKnownPosition(trip);
+    const report = describeLastReport(trip);
+    const ago = trip.latest_recorded_at && pos.kind !== 'not_started' ? formatRelative(trip.latest_recorded_at) : '';
 
     return `
-        <div class="col-12 col-md-6 col-xl-4">
-            <div class="dm-trip-card p-3 h-100 d-flex flex-column" data-trip-id="${escapeHtml(trip.trip_id)}">
-                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-                    <div>
-                        <div class="fw-bold text-dark fs-6">${escapeHtml(trip.trip_code)}</div>
-                        <div class="small text-muted">${escapeHtml(trip.route_name)}</div>
-                    </div>
-                    ${renderStatusBadge(trip.trip_status)}
-                </div>
-
-                <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                    <span class="badge text-bg-light border text-dark">
-                        <i class="bi bi-bus-front me-1"></i>Bus ${escapeHtml(trip.bus_number)}
-                    </span>
-                    ${renderBusTypeBadge(trip.bus_type)}
-                    <span class="badge text-bg-light border text-muted">${escapeHtml(trip.route_code)}</span>
-                    ${trip.is_delayed_submission ? '<span class="badge text-bg-warning text-dark">Delayed Log</span>' : ''}
-                </div>
-
-                <div class="small mb-2">
-                    <div class="d-flex justify-content-between text-muted">
-                        <span>Scheduled Departure</span>
-                        <strong class="text-dark">${escapeHtml(formatTime(trip.scheduled_departure))}</strong>
-                    </div>
-                    <div class="d-flex justify-content-between text-muted">
-                        <span>Expected Arrival</span>
-                        <span class="text-dark">${trip.expected_arrival ? escapeHtml(formatTime(trip.expected_arrival)) : '<em class="text-muted">Not configured</em>'}</span>
-                    </div>
-                </div>
-
-                <div class="mb-2">
-                    <div class="d-flex justify-content-between small mb-1">
-                        <span class="text-muted">Checkpoint Progress</span>
-                        <span class="fw-semibold">${currentSeq}/${totalStops}</span>
-                    </div>
-                    <div class="mini-progress-track">
-                        <div class="mini-progress-fill" style="width:${pct}%"></div>
-                    </div>
-                </div>
-
-                <div class="mt-auto pt-2 border-top small">
-                    <div class="text-truncate">
-                        <i class="bi bi-geo-alt text-primary me-1"></i><strong>Latest:</strong> ${latestCheckpointText}
-                    </div>
-                    <div class="text-truncate text-muted">
-                        <i class="bi bi-arrow-right-circle me-1"></i><strong>Next:</strong> ${nextEtaText}
-                    </div>
-                </div>
+        <button type="button" class="rt-bus-card${state.openTripId === trip.trip_id ? ' is-selected' : ''}${muted || cancelled ? ' is-muted' : ''}" data-trip-id="${escapeHtml(trip.trip_id)}" aria-label="Bus ${escapeHtml(trip.bus_number)}, ${escapeHtml(j.statusKey)}. View trip details">
+            <div class="rt-bus-card-top">
+                ${busIdentity(trip.bus_number, trip.plate_number, { busType: trip.bus_type })}
+                ${passengerBadge(j.statusKey)}
             </div>
-        </div>
-    `;
+            ${cancelled ? `
+                <div class="rt-notice is-danger mt-3"><i class="bi bi-x-octagon"></i><div>This trip has been cancelled. Tap for details.</div></div>
+            ` : `
+                <div class="rt-bus-card-times">
+                    <div>
+                        <div class="rt-bus-card-time${departTime ? '' : ' is-tbd'}">${departTime ? escapeHtml(departTime) : 'Time not available'}</div>
+                        <div class="rt-bus-card-place">${escapeHtml(departCaption)}</div>
+                    </div>
+                    <div class="rt-bus-card-arrow"><i class="bi bi-arrow-right"></i>${dur ? `<small>${escapeHtml(dur)}</small>` : ''}</div>
+                    <div class="text-end">
+                        <div class="rt-bus-card-time${arriveTime ? '' : ' is-tbd'}">${arriveTime ? escapeHtml(arriveTime) : 'ETA not available'}</div>
+                        <div class="rt-bus-card-place">${escapeHtml(arriveCaption)}</div>
+                    </div>
+                </div>
+                ${renderProgressBar(trip, { boardCode: state.board, destCode: state.dest })}
+            `}
+            <div class="rt-bus-card-loc">
+                <i class="bi ${reportLine ? 'bi-hourglass-split text-warning' : pos.kind === 'not_started' ? 'bi-clock' : 'bi-geo-alt'}"></i>
+                <span class="rt-truncate">${escapeHtml(reportLine || report)}${j.delayed && !cancelled ? ' · <span class="text-warning fw-semibold">running late</span>' : ''}</span>
+                ${ago ? `<span class="rt-ago">${escapeHtml(ago)}</span>` : ''}
+            </div>
+        </button>`;
+}
+
+function renderMap() {
+    const route = currentRoute();
+    if (!map || !route) return;
+    map.setCorridor(route.stops);
+    map.highlightRange(state.board, state.dest);
+    map.setTrips(state.trips.filter((t) => t.route_code === route.route_code));
+    map.select(state.openTripId);
+}
+
+function renderUpdatedLabel() {
+    if (!lastUpdatedAt) return;
+    els.lastRefreshed.innerHTML = `<i class="bi bi-arrow-repeat me-1"></i>Updated ${escapeHtml(formatTime(lastUpdatedAt.toISOString()))}`;
+}
+
+/* ------------------------------------------------------------------------
+ * Advisories
+ * ---------------------------------------------------------------------- */
+
+const ADVISORY_PRIORITY = { cancelled_trip: 0, delayed_trip: 1, service_advisory: 2, route_change: 3, schedule_change: 4, general_announcement: 5 };
+
+function renderAdvisories() {
+    const items = [...state.announcements].sort((a, b) => (ADVISORY_PRIORITY[a.category] ?? 9) - (ADVISORY_PRIORITY[b.category] ?? 9));
+    state.announcements = items;
+    if (items.length === 0) {
+        els.advisories.innerHTML = '<div class="rt-all-clear"><i class="bi bi-check-circle-fill"></i>No service advisories right now. Buses are running on their regular schedule.</div>';
+        return;
+    }
+    els.advisories.innerHTML = items.map((a, i) => {
+        const meta = categoryMeta(a.category);
+        const toneClass = meta.tone === 'danger' ? ' is-critical' : meta.tone === 'warning' ? ' is-warning' : '';
+        return `
+            <button type="button" class="rt-advisory${toneClass}" data-adv-index="${i}">
+                <span class="rt-advisory-icon cat-${escapeHtml(a.category)}"><i class="bi ${meta.icon}"></i></span>
+                <span class="rt-min-0 d-block">
+                    <span class="rt-advisory-cat d-block cat-${escapeHtml(a.category)}" style="background:none">${escapeHtml(meta.label)}</span>
+                    <span class="rt-advisory-title d-block">${escapeHtml(a.title)}</span>
+                    <span class="rt-advisory-text">${escapeHtml(a.content)}</span>
+                    <span class="rt-advisory-time d-block">${escapeHtml(formatRelative(a.published_at))}${a.route_code ? ` · ${escapeHtml(a.route_code.replace('-', ' → '))}` : ''}</span>
+                </span>
+            </button>`;
+    }).join('');
+}
+
+function openAdvisory(a) {
+    if (!a) return;
+    const meta = categoryMeta(a.category);
+    document.getElementById('adv-cat').textContent = meta.label;
+    document.getElementById('adv-title').textContent = a.title;
+    document.getElementById('adv-body').innerHTML = `
+        <p style="white-space: pre-line" class="mb-3">${escapeHtml(a.content)}</p>
+        <dl class="rt-kv">
+            <dt>Posted</dt><dd>${escapeHtml(formatDateTime(a.published_at))}</dd>
+            ${a.expires_at ? `<dt>Valid until</dt><dd>${escapeHtml(formatDateTime(a.expires_at))}</dd>` : ''}
+            ${a.route_code ? `<dt>Applies to</dt><dd>${escapeHtml(a.route_code.replace('-', ' → '))}</dd>` : '<dt>Applies to</dt><dd>All routes</dd>'}
+            ${a.trip_code ? `<dt>Trip</dt><dd>${escapeHtml(a.trip_code)}</dd>` : ''}
+        </dl>`;
+    advisoryModal.show();
+}
+
+/* ------------------------------------------------------------------------
+ * Trip detail sheet
+ * ---------------------------------------------------------------------- */
+
+function placeDetailCanvas() {
+    const mobile = window.matchMedia('(max-width: 767.98px)').matches;
+    els.detail.classList.toggle('offcanvas-end', !mobile);
+    els.detail.classList.toggle('rt-drawer', !mobile);
+    els.detail.classList.toggle('offcanvas-bottom', mobile);
+    els.detail.classList.toggle('rt-sheet', mobile);
 }
 
 async function openTripDetail(tripId) {
-    openTripId = tripId;
-    els.detailCode.textContent = 'Loading...';
-    els.detailSub.textContent = '';
-    els.detailBody.innerHTML = '<div class="text-center py-4 text-muted"><div class="spinner-border spinner-border-sm me-2"></div>Loading checkpoint timeline...</div>';
-    detailModal.show();
+    state.openTripId = tripId;
+    map?.select(tripId);
+    map?.focusTrip(tripId);
+    renderResults();
 
+    const known = state.trips.find((t) => t.trip_id === tripId);
+    els.detailTitle.textContent = known ? `Bus ${known.bus_number}` : 'Trip details';
+    els.detailSub.textContent = known ? known.route_name : '';
+    els.detailBody.innerHTML = `<div class="rt-loading"><span class="spinner-border spinner-border-sm"></span>Loading journey…</div>`;
+    if (!els.detail.classList.contains('show')) {
+        placeDetailCanvas();
+        detailCanvas.show();
+    }
     await refreshOpenTripDetail();
 }
 
 async function refreshOpenTripDetail() {
-    if (!openTripId) return;
-
+    const tripId = state.openTripId;
+    if (!tripId) return;
     try {
-        const res = await apiRequest(`/public/trips/${encodeURIComponent(openTripId)}`);
+        const res = await apiRequest(`/public/trips/${encodeURIComponent(tripId)}`);
+        if (state.openTripId !== tripId) return;
         const trip = res.data;
-
-        els.detailCode.innerHTML = `${escapeHtml(trip.trip_code)} <span class="ms-2">${renderStatusBadge(trip.trip_status)}</span>`;
-        els.detailSub.textContent = `${trip.route_name} · Bus ${trip.bus_number} (${trip.bus_type === 'ac' ? 'AC' : 'Non-AC'}) · ${trip.operating_date}`;
-
-        const delaysHtml = (trip.active_delays || []).length > 0
-            ? `<div class="alert alert-warning py-2 px-3 small mb-3">
-                    <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Active Delay Advisory</div>
-                    ${trip.active_delays.map((d) => `
-                        <div>
-                            ${d.terminal_name ? `<strong>${escapeHtml(d.terminal_name)}:</strong> ` : ''}
-                            ${escapeHtml(d.reason)}
-                            ${d.estimated_delay_minutes ? ` <span class="badge text-bg-dark">+${escapeHtml(d.estimated_delay_minutes)} min</span>` : ''}
-                        </div>
-                    `).join('')}
-               </div>`
-            : '';
-
-        const cancelHtml = trip.cancellation_reason
-            ? `<div class="alert alert-danger py-2 px-3 small mb-3">
-                    <strong><i class="bi bi-x-circle-fill me-1"></i>Cancellation Notice:</strong> ${escapeHtml(trip.cancellation_reason)}
-               </div>`
-            : '';
-
-        const stops = Array.isArray(trip.eta_snapshot) ? trip.eta_snapshot : [];
-        const timelineHtml = stops.length > 0
-            ? `<div class="checkpoint-timeline">
-                    ${stops.map((s) => `
-                        <div class="checkpoint-step step-${escapeHtml(s.status)}">
-                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-1">
-                                <div>
-                                    <span class="badge text-bg-light border text-muted me-1">#${escapeHtml(s.sequence_order)}</span>
-                                    <strong>${escapeHtml(s.terminal_name)}</strong>
-                                    <small class="text-muted ms-1">(${escapeHtml(s.terminal_code)})</small>
-                                </div>
-                                <span class="badge text-bg-light border text-capitalize">${escapeHtml(String(s.status || '').replace('_', ' '))}</span>
-                            </div>
-                            <div class="small text-muted mt-1 d-flex flex-wrap gap-3">
-                                ${s.actual_arrival ? `<span><i class="bi bi-box-arrow-in-right text-primary me-1"></i>Arrived: <strong class="text-dark">${escapeHtml(formatTime(s.actual_arrival))}</strong></span>` : ''}
-                                ${s.actual_departure ? `<span><i class="bi bi-box-arrow-right text-success me-1"></i>Departed: <strong class="text-dark">${escapeHtml(formatTime(s.actual_departure))}</strong></span>` : ''}
-                                ${!s.actual_arrival && !s.actual_departure && s.status === 'upcoming'
-                                    ? `<span><i class="bi bi-clock me-1"></i>ETA: ${s.estimated_arrival ? `<strong class="text-dark">${escapeHtml(formatTime(s.estimated_arrival))}</strong>` : '<em>Not configured</em>'}</span>`
-                                    : ''}
-                                ${s.status === 'skipped' ? '<span class="text-warning"><i class="bi bi-dash-circle me-1"></i>Checkpoint log skipped</span>' : ''}
-                            </div>
-                        </div>
-                    `).join('')}
-               </div>`
-            : '<p class="text-muted small">Checkpoint timeline is not yet available for this trip.</p>';
-
-        const relatedAnnouncements = (trip.announcements || []).length > 0
-            ? `<div class="mt-3 pt-3 border-top">
-                    <h6 class="fw-bold small text-uppercase text-muted mb-2">Related Announcements</h6>
-                    ${trip.announcements.map((a) => `
-                        <div class="p-2 bg-light rounded border small mb-2">
-                            <div class="fw-semibold">${escapeHtml(a.title)}</div>
-                            <div class="text-secondary">${escapeHtml(a.content)}</div>
-                        </div>
-                    `).join('')}
-               </div>`
-            : '';
-
-        els.detailBody.innerHTML = `
-            <div class="row g-2 small mb-3">
-                <div class="col-6 col-md-4">
-                    <div class="p-2 bg-light rounded border">
-                        <div class="text-muted">Scheduled Departure</div>
-                        <div class="fw-semibold">${escapeHtml(formatDateTime(trip.scheduled_departure))}</div>
-                    </div>
-                </div>
-                <div class="col-6 col-md-4">
-                    <div class="p-2 bg-light rounded border">
-                        <div class="text-muted">Expected Arrival</div>
-                        <div class="fw-semibold">${trip.expected_arrival ? escapeHtml(formatDateTime(trip.expected_arrival)) : '<em>Not configured</em>'}</div>
-                    </div>
-                </div>
-                <div class="col-12 col-md-4">
-                    <div class="p-2 bg-light rounded border">
-                        <div class="text-muted">Last Recorded Update</div>
-                        <div class="fw-semibold">${trip.latest_recorded_at ? escapeHtml(formatDateTime(trip.latest_recorded_at)) : 'None yet'}</div>
-                    </div>
-                </div>
-            </div>
-            ${delaysHtml}
-            ${cancelHtml}
-            <h6 class="fw-bold small text-uppercase text-muted mb-2">Checkpoint Progress</h6>
-            ${timelineHtml}
-            ${relatedAnnouncements}
-        `;
+        if (trip.plate_number) state.plates.set(trip.trip_id, trip.plate_number);
+        renderDetail(withPlate(trip));
     } catch (err) {
-        els.detailBody.innerHTML = `<div class="alert alert-danger small">${escapeHtml(formatErrorDetails(err))}</div>`;
+        els.detailBody.innerHTML = `<div class="rt-notice is-danger"><i class="bi bi-exclamation-octagon"></i><div>${escapeHtml(formatErrorDetails(err))}</div></div>`;
     }
 }
 
-/**
- * Merges incoming Supabase Realtime rows from public.public_tracking_feed directly into the UI.
- */
+function renderDetail(trip) {
+    const sameRoute = trip.route_code === state.routeCode;
+    const j = sameRoute ? deriveJourney(trip, state.board, state.dest) : null;
+    const stops = Array.isArray(trip.eta_snapshot) ? trip.eta_snapshot : [];
+    const origin = stops[0];
+    const final = stops[stops.length - 1];
+
+    els.detailTitle.innerHTML = `${busIdentity(trip.bus_number, trip.plate_number)}`;
+    els.detailSub.textContent = `${trip.route_name} · ${trip.bus_type === 'ac' ? 'Aircon' : 'Non-aircon'} bus`;
+
+    const pos = lastKnownPosition(trip);
+    const tiles = [];
+    if (j) {
+        tiles.push(tile(`From ${j.board.terminal_name}`, j.departAt.time ? formatTime(j.departAt.time) : '—', {
+            actual: 'Actual departure', scheduled: j.overdueDeparture ? 'Scheduled · departure not yet reported' : 'Scheduled departure', arrived: 'Bus is at the terminal', estimated: j.departAt.overdue ? 'Estimated · overdue' : 'Estimated arrival here', planned: 'Planned · waiting for departure report', unknown: 'Not available',
+        }[j.departAt.kind]));
+        tiles.push(tile(`To ${j.dest.terminal_name}`, j.arriveAt.time ? formatTime(j.arriveAt.time) : '—', {
+            actual: 'Actual arrival', estimated: j.arriveAt.overdue ? 'Estimated · overdue' : 'Estimated arrival', planned: 'Planned · waiting for departure report', scheduled: 'Expected arrival', unknown: 'ETA not available',
+        }[j.arriveAt.kind]));
+    } else {
+        tiles.push(tile(`Departs ${origin?.terminal_name || ''}`, formatTime(trip.scheduled_departure), 'Scheduled'));
+        tiles.push(tile(`Arrives ${final?.terminal_name || ''}`, trip.expected_arrival ? formatTime(trip.expected_arrival) : '—', trip.expected_arrival ? 'Expected' : 'ETA not available'));
+    }
+    tiles.push(`<div class="rt-detail-tile is-wide">
+        <div class="lbl">Last reported location</div>
+        <div class="fw-semibold d-flex align-items-center gap-2 mt-1"><i class="bi ${pos.kind === 'not_started' ? 'bi-clock' : 'bi-geo-alt-fill'} text-primary"></i>${escapeHtml(describeLastReport(trip))}</div>
+        <div class="sub mt-1">${trip.latest_recorded_at && pos.kind !== 'not_started'
+            ? `Reported by the terminal timekeeper ${escapeHtml(formatRelative(trip.latest_recorded_at))}${trip.is_delayed_submission ? ' (logged late)' : ''}`
+            : `Scheduled to leave ${escapeHtml(origin?.terminal_name || '')} at ${escapeHtml(formatTime(trip.scheduled_departure))}`}</div>
+    </div>`);
+
+    const delays = (trip.active_delays || []).map((d) => `
+        <div class="rt-notice is-warning mb-2"><i class="bi bi-exclamation-triangle-fill"></i><div>
+            <strong>Delay reported${d.terminal_name ? ` at ${escapeHtml(d.terminal_name)}` : ''}${d.estimated_delay_minutes ? ` · about ${escapeHtml(d.estimated_delay_minutes)} min` : ''}</strong>
+            <div>${escapeHtml(d.reason)}</div>
+        </div></div>`).join('');
+    const cancel = trip.trip_status === 'cancelled'
+        ? `<div class="rt-notice is-danger mb-2"><i class="bi bi-x-octagon-fill"></i><div><strong>This trip is cancelled.</strong>${trip.cancellation_reason ? `<div>${escapeHtml(trip.cancellation_reason)}</div>` : ''}</div></div>`
+        : '';
+
+    const related = (trip.announcements || []).length
+        ? `<hr class="rt-divider"><h3 class="rt-section-title"><i class="bi bi-megaphone"></i>Related advisories</h3>
+           ${trip.announcements.map((a) => `<div class="rt-notice is-info mb-2"><i class="bi ${categoryMeta(a.category).icon}"></i><div><strong>${escapeHtml(a.title)}</strong><div>${escapeHtml(a.content)}</div></div></div>`).join('')}`
+        : '';
+
+    els.detailBody.innerHTML = `
+        <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+            ${j ? passengerBadge(j.statusKey) : renderStatusBadge(trip.trip_status)}
+            <span class="small text-muted">Trip ${escapeHtml(trip.trip_code)}</span>
+        </div>
+        ${cancel}${delays}
+        <div class="rt-detail-hero">${tiles.join('')}</div>
+        <div class="d-flex align-items-center justify-content-between mb-2">
+            <h3 class="rt-section-title mb-0"><i class="bi bi-signpost-split"></i>Journey</h3>
+            <button type="button" class="btn btn-ghost btn-sm d-lg-none" data-show-map><i class="bi bi-map"></i>Show on map</button>
+        </div>
+        ${renderJourneyTimeline(stops, {
+            boardCode: j ? state.board : null,
+            destCode: j ? state.dest : null,
+            tripStatus: trip.trip_status,
+            latestSeq: trip.latest_sequence_order,
+            latestEvent: trip.latest_event_type,
+            scheduledDeparture: trip.scheduled_departure,
+        })}
+        <p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>Times marked “estimated” are calculated from the last checkpoint report and the configured travel time between terminals. They update automatically.</p>
+        ${related}`;
+
+    els.detailBody.querySelector('[data-show-map]')?.addEventListener('click', () => {
+        detailCanvas.hide();
+        document.getElementById('corridor-map').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+}
+
+function tile(label, value, sub) {
+    return `<div class="rt-detail-tile"><div class="lbl">${escapeHtml(label)}</div><div class="val">${escapeHtml(value)}</div><div class="sub">${escapeHtml(sub || '')}</div></div>`;
+}
+
+/* ------------------------------------------------------------------------
+ * Realtime: merge public_tracking_feed rows directly into the UI
+ * ---------------------------------------------------------------------- */
+
 function handleRealtimeUpdate(payload) {
     const eventType = payload?.eventType;
-    const row = payload?.new;
-
     if (eventType === 'DELETE') {
-        const deletedId = payload?.old?.trip_id;
-        if (deletedId) {
-            tripsCache = tripsCache.filter((t) => t.trip_id !== deletedId);
-            renderTrips();
-        }
+        const id = payload?.old?.trip_id;
+        if (id) state.trips = state.trips.filter((t) => t.trip_id !== id);
+        renderResults();
+        renderMap();
         return;
     }
 
+    const row = payload?.new;
     if (!row || !row.trip_id) {
-        loadTrips();
+        loadTrips().then(renderAll);
         return;
     }
 
-    // Check if incoming row matches active filters
-    const matchesDate = !els.date.value || row.operating_date === els.date.value;
-    const matchesRoute = !els.route.value || String(row.route_code).toLowerCase() === els.route.value.toLowerCase();
-    const matchesBusType = !els.busType.value || row.bus_type === els.busType.value;
-    const matchesStatus = !els.status.value || row.trip_status === els.status.value;
-    const term = els.search.value.trim().toLowerCase();
-    const matchesSearch = !term || [row.trip_code, row.bus_number, row.route_code, row.route_name, row.latest_terminal_name]
-        .some((v) => String(v || '').toLowerCase().includes(term));
-
-    const idx = tripsCache.findIndex((t) => t.trip_id === row.trip_id);
-    if (matchesDate && matchesRoute && matchesBusType && matchesStatus && matchesSearch) {
-        if (idx >= 0) {
-            tripsCache[idx] = row;
-        } else {
-            tripsCache.unshift(row);
+    const idx = state.trips.findIndex((t) => t.trip_id === row.trip_id);
+    if (row.operating_date === state.operatingDate) {
+        const merged = { ...row, plate_number: state.plates.get(row.trip_id) || row.plate_number || null };
+        if (idx >= 0) state.trips[idx] = merged;
+        else state.trips.push(merged);
+        if (!merged.plate_number) {
+            // New trip: fetch its public record once to learn the plate number
+            apiRequest(`/public/trips/${encodeURIComponent(row.trip_id)}`).then((res) => {
+                if (res.data?.plate_number) {
+                    state.plates.set(row.trip_id, res.data.plate_number);
+                    renderResults();
+                }
+            }).catch(() => {});
         }
     } else if (idx >= 0) {
-        tripsCache.splice(idx, 1);
+        state.trips.splice(idx, 1);
     }
 
-    renderTrips();
-    els.lastRefreshed.textContent = `Live update ${new Date().toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
-
-    if (openTripId && openTripId === row.trip_id) {
-        refreshOpenTripDetail();
-    }
+    lastUpdatedAt = new Date();
+    renderUpdatedLabel();
+    renderResults();
+    renderMap();
+    if (state.openTripId === row.trip_id) refreshOpenTripDetail();
 }

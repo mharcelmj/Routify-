@@ -13,6 +13,20 @@ use PDO;
  */
 final class PublicTrackingFeedRepository
 {
+    /**
+     * Read-time lookup of the bus plate number (public-safe vehicle identifier) for a feed row.
+     * Joined on read so the public_tracking_feed schema and Realtime publication stay unchanged.
+     */
+    private const PLATE_NUMBER_SQL = <<<'SQL'
+        (
+            SELECT b.plate_number
+            FROM public.trips tr
+            JOIN public.daily_dispatches dd ON dd.id = tr.daily_dispatch_id
+            JOIN public.buses b ON b.id = dd.bus_id
+            WHERE tr.id = f.trip_id
+        ) AS plate_number
+        SQL;
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -125,35 +139,13 @@ final class PublicTrackingFeedRepository
      */
     public function findByTripId(string $tripId): ?array
     {
-        $stmt = $this->db->prepare('SELECT * FROM public.public_tracking_feed WHERE trip_id = :trip_id LIMIT 1');
+        $stmt = $this->db->prepare(
+            'SELECT f.*, ' . self::PLATE_NUMBER_SQL . ' FROM public.public_tracking_feed f WHERE f.trip_id = :trip_id LIMIT 1'
+        );
         $stmt->execute([':trip_id' => $tripId]);
         $row = $stmt->fetch();
 
-        if (!is_array($row)) {
-            return null;
-        }
-
-        return [
-            'trip_id' => (string) $row['trip_id'],
-            'trip_code' => (string) $row['trip_code'],
-            'operating_date' => (string) $row['operating_date'],
-            'bus_number' => (string) $row['bus_number'],
-            'bus_type' => (string) $row['bus_type'],
-            'route_code' => (string) $row['route_code'],
-            'route_name' => (string) $row['route_name'],
-            'direction' => (string) $row['direction'],
-            'scheduled_departure' => (string) $row['scheduled_departure'],
-            'expected_arrival' => $row['expected_arrival'] !== null ? (string) $row['expected_arrival'] : null,
-            'trip_status' => (string) $row['trip_status'],
-            'latest_terminal_name' => $row['latest_terminal_name'] !== null ? (string) $row['latest_terminal_name'] : null,
-            'latest_sequence_order' => $row['latest_sequence_order'] !== null ? (int) $row['latest_sequence_order'] : null,
-            'latest_event_type' => $row['latest_event_type'] !== null ? (string) $row['latest_event_type'] : null,
-            'latest_event_time' => $row['latest_event_time'] !== null ? (string) $row['latest_event_time'] : null,
-            'latest_recorded_at' => $row['latest_recorded_at'] !== null ? (string) $row['latest_recorded_at'] : null,
-            'is_delayed_submission' => PgHelper::toBool($row['is_delayed_submission']),
-            'eta_snapshot' => PgHelper::fromJsonb($row['eta_snapshot']) ?? [],
-            'updated_at' => (string) $row['updated_at'],
-        ];
+        return is_array($row) ? $this->hydratePublicRow($row) : null;
     }
 
     /**
@@ -164,7 +156,8 @@ final class PublicTrackingFeedRepository
     public function findByTripCode(string $tripCode): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT * FROM public.public_tracking_feed WHERE LOWER(TRIM(trip_code)) = LOWER(TRIM(:trip_code)) LIMIT 1'
+            'SELECT f.*, ' . self::PLATE_NUMBER_SQL . ' FROM public.public_tracking_feed f '
+            . 'WHERE LOWER(TRIM(f.trip_code)) = LOWER(TRIM(:trip_code)) LIMIT 1'
         );
         $stmt->execute([':trip_code' => $tripCode]);
         $row = $stmt->fetch();
@@ -216,13 +209,14 @@ final class PublicTrackingFeedRepository
 
         $whereSql = implode(' AND ', $where);
 
-        $countStmt = $this->db->prepare("SELECT COUNT(*) FROM public.public_tracking_feed WHERE {$whereSql}");
+        $countStmt = $this->db->prepare("SELECT COUNT(*) FROM public.public_tracking_feed f WHERE {$whereSql}");
         $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
+        $plateSql = self::PLATE_NUMBER_SQL;
         $sql = <<<SQL
-            SELECT *
-            FROM public.public_tracking_feed
+            SELECT f.*, {$plateSql}
+            FROM public.public_tracking_feed f
             WHERE {$whereSql}
             ORDER BY
                 CASE trip_status
@@ -321,6 +315,7 @@ final class PublicTrackingFeedRepository
             'trip_code' => (string) $row['trip_code'],
             'operating_date' => (string) $row['operating_date'],
             'bus_number' => (string) $row['bus_number'],
+            'plate_number' => isset($row['plate_number']) && $row['plate_number'] !== null ? (string) $row['plate_number'] : null,
             'bus_type' => (string) $row['bus_type'],
             'route_code' => (string) $row['route_code'],
             'route_name' => (string) $row['route_name'],

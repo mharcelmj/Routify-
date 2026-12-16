@@ -3,326 +3,277 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Timekeeper Terminal Dashboard | Davao–Mati Bus Tracking</title>
+    <title>Checkpoint Console · Routify</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="assets/css/app.css" rel="stylesheet">
 </head>
-<body>
-    <nav class="navbar navbar-expand-lg navbar-dark dm-navbar sticky-top">
-        <div class="container-fluid px-3 px-md-4">
-            <a class="navbar-brand d-flex align-items-center gap-2 fw-semibold" href="timekeeper.html">
-                <span class="dm-brand-badge"><i class="bi bi-stopwatch-fill"></i></span>
-                <span>
-                    Timekeeper Console
-                    <small id="nav-terminal-subtitle" class="d-block fw-normal text-white-50" style="font-size: 0.72rem;">Loading assigned terminal...</small>
-                </span>
-            </a>
-
-            <div class="d-flex align-items-center gap-2 ms-auto">
-                <span id="realtime-status-pill" class="realtime-pill d-none d-sm-inline-flex">
-                    <span class="realtime-dot"></span>
-                    <span data-realtime-label>Connecting...</span>
-                </span>
-                <span id="nav-user-name" class="text-white small d-none d-md-inline"></span>
-                <button type="button" id="btn-open-pw" class="btn btn-sm btn-outline-light" title="Change Password">
-                    <i class="bi bi-key"></i>
+<body class="rt-tk-page">
+<header class="rt-tk-header">
+    <div class="container-xl rt-tk-bar">
+        <a class="rt-brand" href="timekeeper.html">
+            <span class="rt-brand-mark"><i class="bi bi-bus-front-fill"></i></span>
+            <span class="rt-brand-name">Routify<span class="rt-brand-sub" id="nav-terminal-subtitle">Checkpoint console</span></span>
+        </a>
+        <div class="ms-auto d-flex align-items-center gap-2">
+            <span id="realtime-status-pill" class="realtime-pill">
+                <span class="realtime-dot"></span>
+                <span data-realtime-label>Connecting…</span>
+            </span>
+            <div class="dropdown">
+                <button class="rt-user-btn" data-bs-toggle="dropdown" aria-expanded="false">
+                    <span class="rt-avatar" id="user-avatar">TK</span>
+                    <span class="d-none d-md-inline" id="nav-user-name">Timekeeper</span>
+                    <i class="bi bi-chevron-down small text-muted"></i>
                 </button>
-                <a href="index.html" target="_blank" class="btn btn-sm btn-outline-light" title="Public Feed">
-                    <i class="bi bi-box-arrow-up-right"></i>
-                </a>
-                <button type="button" id="btn-logout" class="btn btn-sm btn-danger">
-                    <i class="bi bi-box-arrow-right me-1"></i>Logout
-                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><h6 class="dropdown-header" id="user-menu-header">Timekeeper</h6></li>
+                    <li><button class="dropdown-item" id="btn-open-pw"><i class="bi bi-key"></i>Change password</button></li>
+                    <li><a class="dropdown-item" href="index.html" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i>Public site</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><button class="dropdown-item text-danger" id="btn-logout"><i class="bi bi-box-arrow-right"></i>Sign out</button></li>
+                </ul>
             </div>
         </div>
-    </nav>
+    </div>
+</header>
 
-    <main class="container-fluid px-3 px-md-4 py-4">
-        <!-- Password change reminder -->
-        <div id="must-change-pw-banner" class="alert alert-warning d-flex justify-content-between align-items-center d-none">
-            <div><i class="bi bi-shield-exclamation me-2"></i><strong>Security Notice:</strong> Your administrator requires you to change your temporary password.</div>
-            <button type="button" class="btn btn-sm btn-warning fw-semibold" id="btn-banner-change-pw">Change Password</button>
-        </div>
+<main class="container-xl py-3 py-md-4">
+    <div id="must-change-pw-banner" class="rt-notice is-warning mb-3" hidden>
+        <i class="bi bi-shield-lock"></i>
+        <div class="flex-grow-1"><strong>Please set your own password.</strong> You're signed in with a temporary password from your administrator.</div>
+        <button class="btn btn-warning btn-sm" id="btn-banner-change-pw">Change now</button>
+    </div>
 
-        <!-- Unassigned terminal warning -->
-        <div id="unassigned-banner" class="alert alert-danger d-none">
-            <i class="bi bi-exclamation-octagon-fill me-2"></i>
-            <strong>No Terminal Assigned:</strong> Your account is not actively assigned to any checkpoint terminal. Please contact an administrator.
-        </div>
-
-        <!-- Assigned Terminal Header Card -->
-        <div id="terminal-header-card" class="dm-card p-3 p-md-4 mb-4 d-none">
-            <div class="row g-3 align-items-center">
-                <div class="col-12 col-md-6">
-                    <div class="text-uppercase small fw-bold text-primary">Assigned Checkpoint Terminal (1-to-1)</div>
-                    <h4 id="terminal-title" class="fw-bold mb-1"></h4>
-                    <div id="terminal-location" class="small text-muted"></div>
-                </div>
-                <div class="col-12 col-md-6">
-                    <div class="row g-2 justify-content-md-end align-items-end">
-                        <div class="col-6 col-md-5">
-                            <label for="tk-date" class="form-label small fw-semibold text-muted mb-1">Operating Date</label>
-                            <input type="date" id="tk-date" class="form-control form-control-sm">
-                        </div>
-                        <div class="col-6 col-md-4">
-                            <label for="tk-status" class="form-label small fw-semibold text-muted mb-1">Trip Status</label>
-                            <select id="tk-status" class="form-select form-select-sm">
-                                <option value="">All Statuses</option>
-                                <option value="scheduled">Scheduled</option>
-                                <option value="departed">Departed</option>
-                                <option value="in_transit">In Transit</option>
-                                <option value="arrived">Arrived</option>
-                                <option value="delayed">Delayed</option>
-                                <option value="completed">Completed</option>
-                                <option value="cancelled">Cancelled</option>
-                            </select>
-                        </div>
-                        <div class="col-12 col-md-auto">
-                            <button type="button" id="btn-tk-refresh" class="btn btn-sm btn-primary w-100">
-                                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
-                            </button>
-                        </div>
-                    </div>
-                </div>
+    <div id="unassigned-banner" class="rt-card mb-3" hidden>
+        <div class="rt-card-body">
+            <div class="rt-empty">
+                <div class="rt-empty-icon"><i class="bi bi-geo-alt"></i></div>
+                <div class="rt-empty-title">You're not assigned to a terminal yet</div>
+                <p class="rt-empty-text">An administrator needs to assign you to a checkpoint terminal before you can record bus arrivals and departures. Sign in again once they've done this.</p>
             </div>
         </div>
+    </div>
+
+    <div id="tk-workspace" hidden>
+        <!-- Terminal hero -->
+        <section class="rt-tk-terminal mb-3" aria-labelledby="terminal-title">
+            <div class="rt-min-0">
+                <div class="rt-eyebrow">Your checkpoint</div>
+                <h1 id="terminal-title">Terminal</h1>
+                <div class="loc" id="terminal-location"></div>
+            </div>
+            <div class="rt-tk-clock" aria-live="off">
+                <div class="time" id="tk-clock">--:--</div>
+                <div class="date" id="tk-clock-date"></div>
+            </div>
+        </section>
+
+        <div class="rt-tk-stats mb-3" id="tk-stats"></div>
 
         <!-- Tabs -->
-        <ul class="nav nav-tabs mb-3" role="tablist">
-            <li class="nav-item">
-                <button class="nav-link active fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-queue" type="button">
-                    <i class="bi bi-bus-front me-1"></i>Terminal Bus Queue <span id="badge-queue-count" class="badge text-bg-primary ms-1">0</span>
-                </button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-delays" type="button">
-                    <i class="bi bi-exclamation-triangle me-1"></i>Delay Reports <span id="badge-delays-count" class="badge text-bg-warning text-dark ms-1">0</span>
-                </button>
-            </li>
-            <li class="nav-item">
-                <button class="nav-link fw-semibold" data-bs-toggle="tab" data-bs-target="#tab-corrections" type="button">
-                    <i class="bi bi-pencil-square me-1"></i>Correction Requests <span id="badge-corrections-count" class="badge text-bg-secondary ms-1">0</span>
-                </button>
-            </li>
-        </ul>
-
-        <div class="tab-content">
-            <!-- Tab 1: Queue -->
-            <div class="tab-pane fade show active" id="tab-queue">
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Trip &amp; Route</th>
-                                    <th>Bus</th>
-                                    <th>Stop Position</th>
-                                    <th>Status &amp; Latest</th>
-                                    <th>Logged at This Terminal</th>
-                                    <th class="text-end">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="queue-tbody">
-                                <tr><td colspan="6" class="text-center py-4 text-muted">Loading terminal bus queue...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tab 2: Delays -->
-            <div class="tab-pane fade" id="tab-delays">
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Trip</th>
-                                    <th>Est. Delay</th>
-                                    <th>Reason</th>
-                                    <th>Status</th>
-                                    <th>Reported</th>
-                                    <th class="text-end">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody id="delays-tbody">
-                                <tr><td colspan="6" class="text-center py-4 text-muted">Loading delay reports...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tab 3: Correction Requests -->
-            <div class="tab-pane fade" id="tab-corrections">
-                <div class="dm-card overflow-hidden">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0">
-                            <thead class="table-light">
-                                <tr>
-                                    <th>Trip &amp; Event</th>
-                                    <th>Current Time</th>
-                                    <th>Requested Time</th>
-                                    <th>Reason</th>
-                                    <th>Status &amp; Admin Notes</th>
-                                </tr>
-                            </thead>
-                            <tbody id="corrections-tbody">
-                                <tr><td colspan="5" class="text-center py-4 text-muted">Loading correction requests...</td></tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-2">
+            <div class="rt-tabs mb-0 flex-grow-1" role="tablist">
+                <button class="active" data-bs-toggle="tab" data-bs-target="#tab-queue" type="button" role="tab">Buses <span class="rt-tab-count" id="badge-queue-count">0</span></button>
+                <button data-bs-toggle="tab" data-bs-target="#tab-delays" type="button" role="tab">Delay reports <span class="rt-tab-count" id="badge-delays-count">0</span></button>
+                <button data-bs-toggle="tab" data-bs-target="#tab-corrections" type="button" role="tab">Corrections <span class="rt-tab-count" id="badge-corrections-count">0</span></button>
             </div>
         </div>
-    </main>
 
-    <!-- Record Arrival / Departure Modal -->
-    <div class="modal fade" id="recordEventModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
-            <form id="record-event-form" class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold" id="record-modal-title">Log Checkpoint Event</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <input type="hidden" id="rec-trip-id">
-                    <input type="hidden" id="rec-event-type">
-
-                    <div class="p-2 rounded bg-light border small mb-3" id="rec-trip-summary"></div>
-
-                    <div class="form-check form-switch mb-3">
-                        <input class="form-check-input" type="checkbox" id="rec-is-delayed">
-                        <label class="form-check-label fw-semibold small" for="rec-is-delayed">
-                            Delayed / Backdated Submission (late entry for earlier actual time)
-                        </label>
+        <div class="tab-content pt-3">
+            <!-- Queue -->
+            <div class="tab-pane fade show active" id="tab-queue" role="tabpanel">
+                <div class="rt-toolbar rt-card mb-3">
+                    <div class="rt-segmented is-inline" id="tk-view" role="group" aria-label="Show">
+                        <button type="button" data-view="todo" class="active">To do</button>
+                        <button type="button" data-view="all">All today</button>
                     </div>
-
-                    <div id="rec-delayed-fields" class="d-none">
-                        <div class="mb-3">
-                            <label for="rec-event-time" class="form-label small fw-semibold">Actual Event Time (Asia/Manila)</label>
-                            <input type="datetime-local" id="rec-event-time" class="form-control">
-                        </div>
-                        <div class="mb-3">
-                            <label for="rec-delay-reason" class="form-label small fw-semibold">Reason for Delayed Submission *</label>
-                            <textarea id="rec-delay-reason" class="form-control" rows="2" placeholder="e.g. Temporary internet outage at checkpoint"></textarea>
-                        </div>
-                    </div>
-
-                    <div id="rec-live-note" class="alert alert-info small py-2 mb-0">
-                        <i class="bi bi-clock me-1"></i>Will record the current server timestamp automatically.
+                    <input type="date" id="tk-date" class="form-control form-control-sm" style="width: 160px" aria-label="Operating date">
+                    <select id="tk-status" class="form-select form-select-sm" style="width: 170px" aria-label="Trip status">
+                        <option value="">Any status</option>
+                        <option value="scheduled">Scheduled</option>
+                        <option value="departed">Departed</option>
+                        <option value="in_transit">In transit</option>
+                        <option value="arrived">At terminal</option>
+                        <option value="delayed">Delayed</option>
+                        <option value="completed">Completed</option>
+                        <option value="cancelled">Cancelled</option>
+                    </select>
+                    <div class="ms-auto d-flex align-items-center gap-2">
+                        <span class="small text-muted" id="tk-updated"></span>
+                        <button class="btn btn-light btn-sm" id="btn-tk-refresh"><i class="bi bi-arrow-clockwise"></i>Refresh</button>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" id="btn-submit-record" class="btn btn-primary btn-sm fw-semibold">Confirm &amp; Save</button>
-                </div>
-            </form>
-        </div>
-    </div>
+                <div id="queue-list" class="d-grid gap-2"></div>
+            </div>
 
-    <!-- Report Delay Modal -->
-    <div class="modal fade" id="reportDelayModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
-            <form id="report-delay-form" class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Report Trip Delay</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <input type="hidden" id="delay-trip-id">
-                    <div class="p-2 rounded bg-light border small mb-3" id="delay-trip-summary"></div>
-                    <div class="mb-3">
-                        <label for="delay-minutes" class="form-label small fw-semibold">Estimated Delay (Minutes, optional)</label>
-                        <input type="number" id="delay-minutes" class="form-control" min="1" max="1440" placeholder="e.g. 20">
-                    </div>
-                    <div class="mb-2">
-                        <label for="delay-reason" class="form-label small fw-semibold">Delay Reason *</label>
-                        <textarea id="delay-reason" class="form-control" rows="3" required placeholder="e.g. Heavy traffic along Tagum highway / minor mechanical check"></textarea>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-warning btn-sm fw-semibold">Submit Delay Report</button>
-                </div>
-            </form>
-        </div>
-    </div>
+            <!-- Delays -->
+            <div class="tab-pane fade" id="tab-delays" role="tabpanel">
+                <div id="delays-list" class="rt-card"></div>
+            </div>
 
-    <!-- Correction Request Modal -->
-    <div class="modal fade" id="correctionModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
-            <form id="correction-form" class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Request Timestamp Correction</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <input type="hidden" id="corr-update-id">
-                    <div class="p-2 rounded bg-light border small mb-3" id="corr-summary"></div>
-                    <div class="mb-3">
-                        <label for="corr-requested-time" class="form-label small fw-semibold">Correct Event Time *</label>
-                        <input type="datetime-local" id="corr-requested-time" class="form-control" required>
-                    </div>
-                    <div class="mb-2">
-                        <label for="corr-reason" class="form-label small fw-semibold">Reason for Correction *</label>
-                        <textarea id="corr-reason" class="form-control" rows="3" required placeholder="Explain why this timestamp needs admin correction"></textarea>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Submit for Admin Approval</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Timeline Modal -->
-    <div class="modal fade" id="timelineModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog modal-lg modal-dialog-scrollable">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold" id="timeline-modal-title">Trip Timeline</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body" id="timeline-modal-body"></div>
+            <!-- Corrections -->
+            <div class="tab-pane fade" id="tab-corrections" role="tabpanel">
+                <div class="rt-notice is-info mb-3"><i class="bi bi-info-circle"></i><div>Recorded a wrong time? Use <strong>Request correction</strong> on the bus card. An administrator reviews every request; the original time stays in the history.</div></div>
+                <div id="corrections-list" class="rt-card"></div>
             </div>
         </div>
     </div>
+</main>
 
-    <!-- Change Password Modal -->
-    <div class="modal fade" id="changePwModal" tabindex="-1" aria-hidden="true">
-        <div class="modal-dialog">
-            <form id="change-pw-form" class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-bold">Change Password</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+<!-- Record arrival / departure -->
+<div class="modal fade" id="recordEventModal" tabindex="-1" aria-hidden="true" aria-labelledby="record-modal-title">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
+        <form class="modal-content" id="record-event-form" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title" id="record-modal-title">Record arrival</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="rec-trip-id">
+                <input type="hidden" id="rec-event-type">
+                <div class="rt-confirm-event" id="rec-trip-summary"></div>
+
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="rec-is-delayed">
+                    <label class="form-check-label" for="rec-is-delayed">This happened earlier. I'm logging it late.</label>
                 </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="pw-current" class="form-label small fw-semibold">Current Password *</label>
-                        <input type="password" id="pw-current" class="form-control" required>
+                <div id="rec-live-note" class="small text-muted"><i class="bi bi-clock me-1"></i>The current time (<strong id="rec-now"></strong>) will be recorded.</div>
+                <div id="rec-delayed-fields" hidden>
+                    <div class="mb-3 mt-2">
+                        <label class="form-label" for="rec-event-time">When did it actually happen?</label>
+                        <input type="datetime-local" class="form-control" id="rec-event-time">
                     </div>
-                    <div class="mb-3">
-                        <label for="pw-new" class="form-label small fw-semibold">New Password (min 8 chars) *</label>
-                        <input type="password" id="pw-new" class="form-control" minlength="8" required>
-                    </div>
-                    <div class="mb-2">
-                        <label for="pw-confirm" class="form-label small fw-semibold">Confirm New Password *</label>
-                        <input type="password" id="pw-confirm" class="form-control" minlength="8" required>
+                    <div class="mb-1">
+                        <label class="form-label" for="rec-delay-reason">Why is it being logged late?</label>
+                        <input type="text" class="form-control" id="rec-delay-reason" maxlength="500" placeholder="e.g. Signal outage at terminal">
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm fw-semibold">Update Password</button>
+                <div class="rt-notice is-danger mt-3" id="rec-error" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="btn-submit-record">Confirm</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Report delay -->
+<div class="modal fade" id="reportDelayModal" tabindex="-1" aria-hidden="true" aria-labelledby="delay-modal-title">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
+        <form class="modal-content" id="report-delay-form" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title" id="delay-modal-title">Report a delay</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="delay-trip-id">
+                <div class="rt-notice mb-3" id="delay-trip-summary"></div>
+                <div class="mb-3">
+                    <label class="form-label" for="delay-minutes">Estimated delay <span class="text-muted fw-normal">(optional)</span></label>
+                    <div class="rt-minutes w-100"><input type="number" class="form-control" id="delay-minutes" min="1" max="1440" placeholder="Minutes"><span>min</span></div>
                 </div>
-            </form>
+                <div class="mb-1">
+                    <label class="form-label" for="delay-reason">What's causing the delay?</label>
+                    <textarea class="form-control" id="delay-reason" rows="3" required minlength="3" placeholder="e.g. Flat tyre, road works, heavy traffic"></textarea>
+                    <div class="invalid-feedback">Please describe the reason (at least 3 characters).</div>
+                </div>
+                <div class="form-text">Passengers will see this trip as delayed until the report is resolved.</div>
+                <div class="rt-notice is-danger mt-3" id="delay-error" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-warning">Report delay</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Correction request -->
+<div class="modal fade" id="correctionModal" tabindex="-1" aria-hidden="true" aria-labelledby="corr-modal-title">
+    <div class="modal-dialog modal-dialog-centered modal-fullscreen-sm-down">
+        <form class="modal-content" id="correction-form" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title" id="corr-modal-title">Request a time correction</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="corr-update-id">
+                <div class="rt-notice mb-3"><i class="bi bi-pencil-square"></i><div id="corr-summary"></div></div>
+                <div class="mb-3">
+                    <label class="form-label" for="corr-requested-time">Correct time</label>
+                    <input type="datetime-local" class="form-control" id="corr-requested-time" required>
+                </div>
+                <div class="mb-1">
+                    <label class="form-label" for="corr-reason">Reason</label>
+                    <textarea class="form-control" id="corr-reason" rows="3" required minlength="3" placeholder="e.g. Tapped arrival late; bus actually arrived 3 minutes earlier"></textarea>
+                    <div class="invalid-feedback">Please explain the correction (at least 3 characters).</div>
+                </div>
+                <div class="form-text">An administrator will approve or reject this request.</div>
+                <div class="rt-notice is-danger mt-3" id="corr-error" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Send request</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Trip timeline -->
+<div class="modal fade" id="timelineModal" tabindex="-1" aria-hidden="true" aria-labelledby="timeline-modal-title">
+    <div class="modal-dialog modal-dialog-scrollable modal-fullscreen-sm-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div class="rt-min-0">
+                    <h5 class="modal-title" id="timeline-modal-title">Trip</h5>
+                    <div class="rt-modal-subtitle" id="timeline-modal-subtitle"></div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="timeline-modal-body"></div>
         </div>
     </div>
+</div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script type="module" src="assets/js/timekeeper.js"></script>
+<!-- Change password -->
+<div class="modal fade" id="changePwModal" tabindex="-1" aria-hidden="true" aria-labelledby="pw-modal-title">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" id="change-pw-form" novalidate>
+            <div class="modal-header">
+                <h5 class="modal-title" id="pw-modal-title">Change password</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="pw-current">Current password</label>
+                    <input type="password" class="form-control" id="pw-current" autocomplete="current-password" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="pw-new">New password</label>
+                    <input type="password" class="form-control" id="pw-new" minlength="8" autocomplete="new-password" required>
+                    <div class="form-text">At least 8 characters.</div>
+                </div>
+                <div class="mb-1">
+                    <label class="form-label" for="pw-confirm">Confirm new password</label>
+                    <input type="password" class="form-control" id="pw-confirm" minlength="8" autocomplete="new-password" required>
+                </div>
+                <div class="rt-notice is-danger mt-3" id="pw-error" hidden></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary">Update password</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script type="module" src="assets/js/timekeeper.js"></script>
 </body>
 </html>

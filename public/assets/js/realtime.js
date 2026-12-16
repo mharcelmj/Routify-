@@ -19,6 +19,11 @@ function updatePill(pillId, state, label) {
     if (state) pill.classList.add(state);
     const textNode = pill.querySelector('[data-realtime-label]');
     if (textNode) textNode.textContent = label;
+    pill.title = {
+        connected: 'Connected: updates appear the moment a timekeeper logs a checkpoint.',
+        reconnecting: 'Re-establishing the live connection.',
+        error: 'Live push is unavailable; the page refreshes automatically every few minutes.',
+    }[state] || '';
 }
 
 /**
@@ -29,19 +34,19 @@ function updatePill(pillId, state, label) {
  * @param {string} [options.pillId='realtime-status-pill']
  */
 export async function subscribeToPublicTrackingFeed({ onChange, pillId = 'realtime-status-pill' }) {
-    updatePill(pillId, 'reconnecting', 'Connecting...');
+    updatePill(pillId, 'reconnecting', 'Connecting…');
 
     try {
         const cfgRes = await apiRequest('/public/config', { method: 'GET' });
         const cfg = cfgRes?.data;
 
         if (!cfg?.supabase_url || !cfg?.supabase_publishable_key) {
-            updatePill(pillId, 'error', 'Realtime unconfigured');
+            updatePill(pillId, 'error', 'Auto-refresh');
             return null;
         }
 
         if (typeof window.supabase?.createClient !== 'function') {
-            updatePill(pillId, 'error', 'Realtime SDK unavailable');
+            updatePill(pillId, 'error', 'Auto-refresh');
             return null;
         }
 
@@ -80,18 +85,18 @@ export async function subscribeToPublicTrackingFeed({ onChange, pillId = 'realti
             )
             .subscribe((status) => {
                 if (status === 'SUBSCRIBED') {
-                    updatePill(pillId, 'connected', 'Live Realtime');
+                    updatePill(pillId, 'connected', 'Live');
                 } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-                    updatePill(pillId, 'error', 'Realtime offline');
+                    updatePill(pillId, 'error', 'Reconnecting…');
                 } else if (status === 'CLOSED') {
-                    updatePill(pillId, 'reconnecting', 'Disconnected');
+                    updatePill(pillId, 'reconnecting', 'Reconnecting…');
                 }
             });
 
         return activeChannel;
     } catch (err) {
         console.warn('Supabase Realtime initialization failed:', err);
-        updatePill(pillId, 'error', 'Manual refresh mode');
+        updatePill(pillId, 'error', 'Auto-refresh');
         return null;
     }
 }
