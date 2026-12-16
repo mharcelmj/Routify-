@@ -214,8 +214,9 @@ C:\xampp\php\php.exe scripts\create_admin.php
 
 1. Import `docs/postman_collection.json` and `docs/postman_environment.json` into Postman, then select the **Routify** environment.
 2. In the environment, set `baseUrl` to your site plus `/api/v1` (e.g. `https://your-service-name.onrender.com/api/v1`, or `http://localhost/davao-mati-bus-tracking/public/api/v1` on XAMPP) and fill in `adminPassword`. `timekeeperUsername`/`timekeeperPassword` are optional and enable the role check.
-3. Right-click the collection → **Run collection** and keep the folder order. Every request has tests (status codes, JSON envelope, saved data read back), and IDs, the session cookie and the CSRF token are passed along automatically.
-4. The run only changes data it creates itself: one `PM-TEST-…` bus and one test announcement, both deleted again before it ends. Tracking writes are tested with invalid input only, so no real trip is touched.
+3. For the rubric's HTTP-methods check, open folder **6. CRUD demo on buses**: it sends POST (201 Created) → GET (200) → PUT (200) → PATCH (200) → DELETE (200) → GET again (404) on the same bus. Each request also has a saved example response from a real run.
+4. Right-click the collection → **Run collection** and keep the folder order. Every request has tests (status codes, JSON envelope, saved data read back), and IDs, the session cookie and the CSRF token are passed along automatically.
+5. The run only changes data it creates itself: one `PM-TEST-…` bus and one test announcement, both deleted again before it ends. Tracking writes are tested with invalid input only, so no real trip is touched.
 
 Command line: `npx newman run docs/postman_collection.json -e docs/postman_environment.json --env-var adminPassword=...`
 
