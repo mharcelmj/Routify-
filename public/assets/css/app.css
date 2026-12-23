@@ -1624,6 +1624,12 @@ code { color: var(--rt-navy); background: var(--rt-navy-50); padding: 0.1em 0.4e
 .rt-pw-field .btn-icon { position: absolute; right: 0.3rem; top: 50%; transform: translateY(-50%); border: 0; background: transparent; }
 .rt-auth-note { display: flex; gap: 0.5rem; margin: 1.5rem 0 0; font-size: 0.8rem; color: var(--rt-muted); line-height: 1.45; }
 .rt-auth-note i { margin-top: 0.1rem; }
+.rt-google-section { margin-top: 1.15rem; }
+.rt-auth-divider { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1rem; color: var(--rt-muted); font-size: 0.78rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+.rt-auth-divider::before, .rt-auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--rt-border); }
+.rt-google-btn-host { display: flex; justify-content: center; width: 100%; min-height: 2px; }
+.rt-google-fallback { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; font-size: 0.88rem; font-weight: 600; }
+.rt-google-badge { font-size: 0.7rem; font-weight: 600; padding: 0.1rem 0.45rem; border-radius: 999px; background: rgba(15, 23, 42, 0.08); color: var(--rt-muted); }
 .rt-auth-back { display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; font-weight: 600; color: var(--rt-muted); }
 .rt-auth-back:hover { color: var(--rt-brand); }
 

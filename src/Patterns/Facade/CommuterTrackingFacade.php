@@ -37,6 +37,7 @@ final class CommuterTrackingFacade implements CommuterTrackingFacadeInterface
             'realtime_schema' => 'public',
             'maptiler_api_key' => Env::get('MAPTILER_API_KEY', ''),
             'maptiler_map_style' => Env::get('MAPTILER_MAP_STYLE', 'streets-v2'),
+            'google_client_id' => Env::get('GOOGLE_CLIENT_ID', ''),
         ];
     }
 

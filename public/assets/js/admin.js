@@ -51,6 +51,12 @@ let modal = null;
 let modules = {};
 let realtimeDebounce = null;
 
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        window.location.reload();
+    }
+});
+
 document.addEventListener('DOMContentLoaded', async () => {
     try {
         currentUser = await fetchCurrentUser();

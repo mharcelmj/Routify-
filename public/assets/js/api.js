@@ -54,7 +54,7 @@ export async function apiRequest(path, options = {}) {
     }
 
     const isWrite = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
-    if (isWrite && path !== '/auth/login') {
+    if (isWrite && path !== '/auth/login' && path !== '/auth/google') {
         if (!csrfToken) {
             await ensureCsrfToken();
         }

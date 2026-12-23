@@ -48,6 +48,25 @@ final class AuthController
         Response::ok($result, 'Signed in successfully.');
     }
 
+    public function googleLogin(Request $request): void
+    {
+        $body = $request->getBody();
+        $v = new Validator();
+        $credential = $v->requiredString($body, 'credential', 20, 8192);
+        $remember = $v->optionalBool($body, 'remember', true);
+        $v->throwIfFailed();
+
+        $result = $this->authService->loginWithGoogle($credential, $request->getIpAddress());
+
+        if ($remember) {
+            RememberedUserCookie::remember((string) $result['user']['username']);
+        } else {
+            RememberedUserCookie::forget();
+        }
+
+        Response::ok($result, 'Signed in with Google successfully.');
+    }
+
     public function logout(Request $request): void
     {
         $this->authService->logout($request->getIpAddress());

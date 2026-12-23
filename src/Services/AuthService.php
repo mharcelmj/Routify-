@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Auth\AuthContext;
+use App\Auth\GoogleTokenVerifier;
 use App\Auth\SessionManager;
 use App\Core\HttpException;
 use App\Repositories\ActivityLogRepository;
@@ -104,6 +105,75 @@ final class AuthService
             sprintf('%s (%s) signed in.', $context->username, $context->role),
             null,
             ['role' => $context->role],
+            $ipAddress
+        );
+
+        return [
+            'user' => $context->toArray(),
+            'csrf_token' => SessionManager::getCsrfToken(),
+            'session' => SessionManager::getSessionMeta(),
+        ];
+    }
+
+    /**
+     * Authenticates an authorized Admin or Timekeeper via a verified Google Sign-In ID token.
+     * Unregistered Google accounts are strictly rejected (zero self-registration).
+     *
+     * @return array{user: array<string, mixed>, csrf_token: string, session: array<string, int>}
+     */
+    public function loginWithGoogle(string $credential, ?string $ipAddress): array
+    {
+        $google = GoogleTokenVerifier::verify($credential);
+        $user = $this->users->findByEmail($google['email']);
+
+        if ($user === null) {
+            $this->activityLogs->record(
+                null,
+                'auth.google_login_denied',
+                'user',
+                null,
+                sprintf('Blocked unregistered Google sign-in attempt for %s.', $google['email']),
+                null,
+                ['email' => $google['email']],
+                $ipAddress
+            );
+
+            throw HttpException::forbidden(
+                sprintf(
+                    'The Google account (%s) is not authorized for Routify staff access. Ask an administrator to link this email to your account.',
+                    $google['email']
+                ),
+                'GOOGLE_ACCOUNT_NOT_AUTHORIZED'
+            );
+        }
+
+        if (!$user['is_active']) {
+            throw HttpException::forbidden(
+                'Your account is currently deactivated. Please contact an administrator.',
+                'ACCOUNT_INACTIVE'
+            );
+        }
+
+        SessionManager::login($user['id'], $user['role']);
+        $this->users->touchLastLogin($user['id']);
+
+        $freshUser = $this->users->findById($user['id']);
+        if ($freshUser === null) {
+            SessionManager::destroy();
+            throw HttpException::unauthorized('Unable to load authenticated user.');
+        }
+
+        $context = $this->buildAuthContext($freshUser);
+        AuthContext::setCurrent($context);
+
+        $this->activityLogs->record(
+            $context->id,
+            'auth.google_login',
+            'user',
+            $context->id,
+            sprintf('%s (%s) signed in with Google (%s).', $context->username, $context->role, $google['email']),
+            null,
+            ['role' => $context->role, 'provider' => 'google'],
             $ipAddress
         );
 

@@ -45,6 +45,12 @@ let recordModal, delayModal, correctionModal, timelineModal, changePwModal;
 
 const $ = (id) => document.getElementById(id);
 
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        window.location.reload();
+    }
+});
+
 document.addEventListener('DOMContentLoaded', async () => {
     try {
         currentUser = await fetchCurrentUser();

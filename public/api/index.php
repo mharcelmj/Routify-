@@ -319,6 +319,12 @@ $router->group('/v1/auth', [], static function (Router $r) use ($get, $requireAu
         $ctrl->login($req);
     });
 
+    $r->post('/google', static function (Request $req) use ($get): void {
+        /** @var AuthController $ctrl */
+        $ctrl = $get('auth_controller');
+        $ctrl->googleLogin($req);
+    });
+
     $r->get('/csrf', static function (Request $req) use ($get): void {
         SessionManager::start();
         /** @var AuthController $ctrl */

@@ -113,6 +113,52 @@ final class UserRepository
     }
 
     /**
+     * Finds a user strictly by case-insensitive email address (used for verified Google Sign-In).
+     *
+     * @return array<string, mixed>|null
+     */
+    public function findByEmail(string $email): ?array
+    {
+        $sql = <<<'SQL'
+            SELECT
+                u.id,
+                u.full_name,
+                u.username,
+                u.email,
+                u.password_hash,
+                u.role,
+                u.is_active,
+                u.must_change_password,
+                u.last_login_at,
+                u.created_at,
+                u.updated_at,
+                ta.id AS assignment_id,
+                ta.assigned_at AS terminal_assigned_at,
+                t.id AS assigned_terminal_id,
+                t.code AS assigned_terminal_code,
+                t.name AS assigned_terminal_name,
+                t.location AS assigned_terminal_location
+            FROM public.users u
+            LEFT JOIN public.timekeeper_assignments ta
+                ON ta.user_id = u.id AND ta.is_active = true
+            LEFT JOIN public.terminals t
+                ON t.id = ta.terminal_id
+            WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(:email))
+            LIMIT 1
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([':email' => $email]);
+        $row = $stmt->fetch();
+
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return $this->hydrateUser($row, false);
+    }
+
+    /**
      * Creates a new user account (admin or timekeeper).
      *
      * @param array{
