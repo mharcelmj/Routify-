@@ -51,6 +51,15 @@ window.addEventListener('pageshow', (event) => {
     }
 });
 
+// Prevent tampered hashes or query strings from altering the timekeeper console URL
+const resetTimekeeperUrl = () => {
+    if (window.location.hash || window.location.search) {
+        history.replaceState(null, document.title, window.location.pathname);
+    }
+};
+window.addEventListener('hashchange', resetTimekeeperUrl);
+resetTimekeeperUrl();
+
 document.addEventListener('DOMContentLoaded', async () => {
     try {
         currentUser = await fetchCurrentUser();

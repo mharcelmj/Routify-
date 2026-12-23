@@ -126,13 +126,29 @@ document.addEventListener('DOMContentLoaded', async () => {
 const MOVED = { live: 'overview', drivers: 'buses/drivers', timekeepers: 'terminals/timekeepers' };
 
 function sectionFromHash() {
-    const raw = window.location.hash.replace('#', '').split('/')[0];
+    const cleanHash = window.location.hash.replace(/^#/, '');
+    const [raw, sub] = cleanHash.split('/');
     if (MOVED[raw]) {
         history.replaceState(null, '', `#${MOVED[raw]}`);
         return sectionFromHash();
     }
-    const key = raw;
-    return SECTIONS[key] ? key : 'overview';
+    if (!raw) {
+        return currentSection || 'overview';
+    }
+    if (!SECTIONS[raw]) {
+        // Snap tampered/unknown URL hash right back to the current valid section
+        const safeSection = currentSection || 'overview';
+        history.replaceState(null, '', `#${safeSection}`);
+        return safeSection;
+    }
+    const allowedSub = {
+        buses: ['buses', 'drivers'],
+        terminals: ['terminals', 'timekeepers'],
+    };
+    if (sub && (!allowedSub[raw] || !allowedSub[raw].includes(sub))) {
+        history.replaceState(null, '', `#${raw}`);
+    }
+    return raw;
 }
 
 function renderUser() {

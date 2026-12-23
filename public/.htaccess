@@ -1,12 +1,29 @@
 Options -Indexes
+AcceptPathInfo Off
 
-# Server-side authentication & role guard for protected staff consoles.
-# Typing /admin.html or /timekeeper.html directly hits PHP first — zero HTML is sent unless signed in with the matching role.
+# Server-side authentication, role, and URL guard.
+# - Typing /admin.html or /timekeeper.html hits PHP first (zero HTML leaked unless signed in with matching role).
+# - Typing /login.html while already signed in keeps you on your dashboard.
+# - Typing ANY unknown or tampered URL outside /api and /assets redirects back to your allowed page (no 404 leak).
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
+    # Block direct browser requests to internal PHP guard script (only on initial pass)
+    RewriteCond %{ENV:REDIRECT_STATUS} ^$
+    RewriteCond %{THE_REQUEST} \s/+.*page-guard\.php [NC]
+    RewriteRule ^ page-guard.php?page=fallback [L]
+
+    # Guarded pages
     RewriteRule ^admin(\.html)?$ page-guard.php?page=admin [L,QSA]
     RewriteRule ^timekeeper(\.html)?$ page-guard.php?page=timekeeper [L,QSA]
+    RewriteRule ^login(\.html)?$ page-guard.php?page=login [L,QSA]
+
+    # Catch-all for any unknown or tampered URL path (keeps /, index.html, /api/*, and /assets/* working)
+    RewriteCond %{REQUEST_URI} !/api(/|$) [NC]
+    RewriteCond %{REQUEST_URI} !/assets(/|$) [NC]
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ page-guard.php?page=fallback [L]
 </IfModule>
 
 # Always revalidate pages, scripts and styles so a new deploy is picked up

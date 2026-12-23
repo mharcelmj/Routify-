@@ -3,12 +3,16 @@
 declare(strict_types=1);
 
 /**
- * Server-side authentication & role guard for protected staff pages (admin.html, timekeeper.html).
+ * Server-side authentication, role, and URL guard for Routify.
  *
- * Ensures unauthenticated visitors or users with the wrong role NEVER receive a single byte of
- * Admin or Timekeeper HTML — even if they type /admin.html directly or disable JavaScript.
+ * - Protects /admin.html and /timekeeper.html so unauthorized visitors NEVER receive a single byte
+ *   of dashboard HTML.
+ * - Keeps already-signed-in staff on their own dashboard if they change the URL to /login.html,
+ *   another role's console, or any invalid/tampered path.
+ * - Keeps logged-out users on login.html or index.html if they tamper with the URL.
  */
 
+use App\Auth\AuthContext;
 use App\Auth\SessionManager;
 use App\Config\Database;
 use App\Core\Autoloader;
@@ -27,13 +31,14 @@ Autoloader::register($projectRoot . '/src');
 Env::load($projectRoot . '/.env');
 date_default_timezone_set(Env::get('APP_TIMEZONE', 'Asia/Manila') ?? 'Asia/Manila');
 
-// Never cache protected pages so the browser Back button after Logout cannot reveal old screens
+// Never cache guarded responses so the browser Back button after Logout cannot reveal old screens
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 header('Pragma: no-cache');
 header('Expires: 0');
 header('X-Content-Type-Options: nosniff');
 header('X-Frame-Options: SAMEORIGIN');
 header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Cross-Origin-Opener-Policy: same-origin-allow-popups');
 
 $baseDir = rtrim(str_replace('\\', '/', dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/'))), '/');
 $redirectTo = static function (string $target) use ($baseDir): never {
@@ -42,7 +47,56 @@ $redirectTo = static function (string $target) use ($baseDir): never {
     exit;
 };
 
-$page = strtolower(trim((string) ($_GET['page'] ?? '')));
+/**
+ * Resolves the active authenticated user from session + Supabase, or returns null if unauthenticated.
+ */
+$resolveUser = static function (): ?AuthContext {
+    if (!SessionManager::isAuthenticated()) {
+        return null;
+    }
+
+    try {
+        $pdo = Database::getConnection();
+        $authService = new AuthService(
+            new UserRepository($pdo),
+            new ActivityLogRepository($pdo)
+        );
+        return $authService->resolveAuthenticatedUser();
+    } catch (Throwable) {
+        return null;
+    }
+};
+
+$dashboardForRole = static function (?string $role): string {
+    if ($role === 'admin') {
+        return 'admin.html';
+    }
+    if ($role === 'timekeeper') {
+        return 'timekeeper.html';
+    }
+    return 'login.html?denied=1';
+};
+
+$page = strtolower(trim((string) ($_GET['page'] ?? 'fallback')));
+
+// 1. Guarded Login Page: if already signed in, stay on their dashboard instead of showing login
+if ($page === 'login') {
+    $user = $resolveUser();
+    if ($user !== null) {
+        $redirectTo($dashboardForRole($user->role));
+    }
+
+    $loginFile = $projectRoot . '/public/login.html';
+    if (!is_file($loginFile)) {
+        $redirectTo('index.html');
+    }
+
+    header('Content-Type: text/html; charset=UTF-8');
+    readfile($loginFile);
+    exit;
+}
+
+// 2. Protected Staff Consoles (Admin & Timekeeper)
 $protectedPages = [
     'admin' => [
         'role' => 'admin',
@@ -54,50 +108,40 @@ $protectedPages = [
     ],
 ];
 
-if (!isset($protectedPages[$page])) {
-    http_response_code(404);
-    header('Content-Type: text/plain; charset=UTF-8');
-    echo 'Not Found';
+if (isset($protectedPages[$page])) {
+    $target = $protectedPages[$page];
+    $user = $resolveUser();
+
+    if ($user === null) {
+        $redirectTo('login.html?denied=1');
+    }
+
+    if ($user->role !== $target['role']) {
+        $redirectTo($dashboardForRole($user->role));
+    }
+
+    if (!is_file($target['file'])) {
+        $redirectTo('login.html?denied=1');
+    }
+
+    header('Content-Type: text/html; charset=UTF-8');
+    readfile($target['file']);
     exit;
 }
 
-$target = $protectedPages[$page];
+// 3. Fallback for ANY unknown or tampered URL: keep user on their current allowed page
+$user = $resolveUser();
+if ($user !== null) {
+    $redirectTo($dashboardForRole($user->role));
+}
 
-// Fast check: if there is no active authenticated PHP session, redirect immediately
-if (!SessionManager::isAuthenticated()) {
+$referer = (string) ($_SERVER['HTTP_REFERER'] ?? '');
+$requestUri = strtolower((string) ($_SERVER['REQUEST_URI'] ?? ''));
+if (
+    str_contains(strtolower($referer), 'login')
+    || preg_match('/(admin|timekeeper|staff|dashboard|page-guard)/', $requestUri) === 1
+) {
     $redirectTo('login.html?denied=1');
 }
 
-// Verify session user still exists, is active, and check their authoritative role in Supabase
-try {
-    $pdo = Database::getConnection();
-    $authService = new AuthService(
-        new UserRepository($pdo),
-        new ActivityLogRepository($pdo)
-    );
-    $user = $authService->resolveAuthenticatedUser();
-} catch (Throwable $e) {
-    $redirectTo('login.html?denied=1');
-}
-
-// Enforce strict role separation between Admin and Timekeeper consoles
-if ($user->role !== $target['role']) {
-    if ($user->role === 'admin') {
-        $redirectTo('admin.html');
-    }
-    if ($user->role === 'timekeeper') {
-        $redirectTo('timekeeper.html');
-    }
-    $redirectTo('login.html?denied=1');
-}
-
-if (!is_file($target['file'])) {
-    http_response_code(500);
-    header('Content-Type: text/plain; charset=UTF-8');
-    echo 'Protected view template is missing.';
-    exit;
-}
-
-header('Content-Type: text/html; charset=UTF-8');
-readfile($target['file']);
-exit;
+$redirectTo('index.html');
