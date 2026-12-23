@@ -13,7 +13,9 @@ AcceptPathInfo Off
     RewriteCond %{THE_REQUEST} \s/+.*page-guard\.php [NC]
     RewriteRule ^ page-guard.php?page=fallback [L]
 
-    # Guarded pages
+    # Guarded pages (strict role isolation across ALL routes)
+    RewriteRule ^$ page-guard.php?page=public [L,QSA]
+    RewriteRule ^index(\.html)?$ page-guard.php?page=public [L,QSA]
     RewriteRule ^admin(\.html)?$ page-guard.php?page=admin [L,QSA]
     RewriteRule ^timekeeper(\.html)?$ page-guard.php?page=timekeeper [L,QSA]
     RewriteRule ^login(\.html)?$ page-guard.php?page=login [L,QSA]

@@ -79,6 +79,24 @@ $dashboardForRole = static function (?string $role): string {
 
 $page = strtolower(trim((string) ($_GET['page'] ?? 'fallback')));
 
+// 0. Guarded Public Commuter Page (/ and /index.html):
+//    If signed in as Admin or Timekeeper, stay strictly locked on their dashboard until Logout.
+if ($page === 'public') {
+    $user = $resolveUser();
+    if ($user !== null) {
+        $redirectTo($dashboardForRole($user->role));
+    }
+
+    $indexFile = $projectRoot . '/public/index.html';
+    if (!is_file($indexFile)) {
+        $redirectTo('login.html');
+    }
+
+    header('Content-Type: text/html; charset=UTF-8');
+    readfile($indexFile);
+    exit;
+}
+
 // 1. Guarded Login Page: if already signed in, stay on their dashboard instead of showing login
 if ($page === 'login') {
     $user = $resolveUser();
