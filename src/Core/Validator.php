@@ -90,12 +90,115 @@ final class Validator
      */
     public function requiredEmail(array $data, string $field): string
     {
-        $value = strtolower($this->requiredString($data, $field, 4, 255));
-        if ($value !== '' && filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
-            $this->addError($field, "The {$field} field must be a valid email address.");
+        $value = strtolower($this->requiredString($data, $field, 5, 255));
+        if (
+            $value !== ''
+            && (filter_var($value, FILTER_VALIDATE_EMAIL) === false || !str_contains(substr($value, (int) strrpos($value, '@') + 1), '.'))
+        ) {
+            $this->addError($field, "The {$field} field must be a valid email address (e.g., staff@gmail.com).");
         }
 
         return $value;
+    }
+
+    /**
+     * Validates a real person's full name (letters, spaces, periods, hyphens, apostrophes; no digits).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function requiredPersonName(array $data, string $field, int $minLen = 2, int $maxLen = 150): string
+    {
+        $value = preg_replace('/\s+/', ' ', $this->requiredString($data, $field, $minLen, $maxLen)) ?? '';
+        if ($value !== '') {
+            $letterCount = preg_match_all('/\p{L}/u', $value);
+            if ($letterCount < 2 || preg_match('/^[\p{L}][\p{L}\s\'.-]{1,149}$/u', $value) !== 1) {
+                $this->addError(
+                    $field,
+                    'Full name must contain letters only (e.g., Juan Dela Cruz). Numbers and invalid symbols are not allowed.'
+                );
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * Validates a bus fleet number (e.g., 001, 101, DM-101, B-05).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function requiredBusNumber(array $data, string $field): string
+    {
+        $value = strtoupper($this->requiredString($data, $field, 1, 20));
+        if ($value !== '' && preg_match('/^(?:[A-Z]{1,4}-)?\d{1,5}[A-Z]?$/', $value) !== 1) {
+            $this->addError(
+                $field,
+                'Bus number must be digits or a short prefix + digits (e.g., 001, 101, or DM-101).'
+            );
+        }
+
+        return $value;
+    }
+
+    /**
+     * Validates a Philippine LTO plate number (e.g., LAB 1234, LAD-4501, ABC 123, AB 1234).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function requiredPlateNumber(array $data, string $field): string
+    {
+        $raw = strtoupper($this->requiredString($data, $field, 5, 12));
+        $value = preg_replace('/\s+/', ' ', $raw) ?? $raw;
+        if ($value !== '' && preg_match('/^[A-Z]{2,3}[\s-]\d{3,4}$/', $value) !== 1) {
+            $this->addError(
+                $field,
+                'Plate number must follow Philippine LTO format: 2–3 letters, a space or hyphen, and 3–4 digits (e.g., LAB 1234 or LAD-4501).'
+            );
+        }
+
+        return $value;
+    }
+
+    /**
+     * Validates a Philippine LTO driver's license number (X00-00-000000, e.g., L02-18-004512).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function requiredLicenseNumber(array $data, string $field): string
+    {
+        $value = strtoupper($this->requiredString($data, $field, 13, 13));
+        if ($value !== '' && preg_match('/^[A-Z]\d{2}-\d{2}-\d{6}$/', $value) !== 1) {
+            $this->addError(
+                $field,
+                'License number must follow Philippine LTO format: X00-00-000000 (e.g., L02-18-004512).'
+            );
+        }
+
+        return $value;
+    }
+
+    /**
+     * Validates an optional Philippine mobile number (09XXXXXXXXX or +639XXXXXXXXX).
+     *
+     * @param array<string, mixed> $data
+     */
+    public function optionalPhilippineMobile(array $data, string $field): ?string
+    {
+        $raw = $this->optionalString($data, $field, 20);
+        if ($raw === null) {
+            return null;
+        }
+
+        $normalized = preg_replace('/[\s-]+/', '', $raw) ?? $raw;
+        if (preg_match('/^(?:09\d{9}|\+639\d{9})$/', $normalized) !== 1) {
+            $this->addError(
+                $field,
+                'Contact number must be a valid Philippine mobile number: 09XXXXXXXXX or +639XXXXXXXXX (e.g., 09171234567).'
+            );
+            return $raw;
+        }
+
+        return $normalized;
     }
 
     /**
@@ -103,9 +206,9 @@ final class Validator
      */
     public function requiredUsername(array $data, string $field): string
     {
-        $value = $this->requiredString($data, $field, 3, 64);
-        if ($value !== '' && preg_match('/^[a-zA-Z0-9._-]+$/', $value) !== 1) {
-            $this->addError($field, "The {$field} field may only contain letters, numbers, dots, underscores, and hyphens.");
+        $value = $this->requiredString($data, $field, 3, 32);
+        if ($value !== '' && preg_match('/^[a-zA-Z][a-zA-Z0-9._-]{2,31}$/', $value) !== 1) {
+            $this->addError($field, "The {$field} field must start with a letter (3–32 chars) and contain only letters, numbers, dots, underscores, or hyphens (e.g., tk_mati).");
         }
 
         return $value;

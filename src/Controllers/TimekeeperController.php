@@ -76,7 +76,7 @@ final class TimekeeperController
         $body = $request->getBody();
 
         $v = new Validator();
-        $fullName = $v->requiredString($body, 'full_name', 2, 150);
+        $fullName = $v->requiredPersonName($body, 'full_name', 2, 150);
         $username = $v->requiredUsername($body, 'username');
         $email = $v->requiredEmail($body, 'email');
         $password = $v->requiredPassword($body, 'password', 8, 128);
@@ -105,7 +105,7 @@ final class TimekeeperController
         $body = $request->getBody();
 
         $v = new Validator();
-        $fullName = $v->requiredString($body, 'full_name', 2, 150);
+        $fullName = $v->requiredPersonName($body, 'full_name', 2, 150);
         $username = $v->requiredUsername($body, 'username');
         $email = $v->requiredEmail($body, 'email');
         $isActive = $v->optionalBool($body, 'is_active', true);

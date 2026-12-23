@@ -27,6 +27,75 @@ const BUS_STATUS = {
 const BUS_CHOICES = ['active', 'inactive'];
 const activeBadge = (on) => `<span class="rt-badge is-${on ? 'success' : 'neutral'}">${on ? 'Active' : 'Inactive'}</span>`;
 
+/** Strict Philippine format rules mirroring src/Core/Validator.php. */
+const FORMAT_PATTERNS = {
+    busNumber: /^(?:[A-Z]{1,4}-)?\d{1,5}[A-Z]?$/,
+    plateNumber: /^[A-Z]{2,3}[\s-]\d{3,4}$/,
+    personName: /^[\p{L}][\p{L}\s'.-]{1,149}$/u,
+    licenseNumber: /^[A-Z]\d{2}-\d{2}-\d{6}$/,
+    phMobile: /^(?:09\d{9}|\+639\d{9})$/,
+    terminalCode: /^[A-Z][A-Z0-9_-]{1,19}$/,
+    terminalName: /^[\p{L}][\p{L}0-9\s.,'()/-]{1,119}$/u,
+    username: /^[a-zA-Z][a-zA-Z0-9._-]{2,31}$/,
+    email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/,
+};
+
+/** Formats typed LTO driver's license text into X00-00-000000 automatically. */
+function formatLtoLicense(raw) {
+    const clean = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!clean) return '';
+    const p1 = clean.slice(0, 3);
+    const p2 = clean.slice(3, 5);
+    const p3 = clean.slice(5, 11);
+    return [p1, p2, p3].filter(Boolean).join('-');
+}
+
+/** Validates a modal form against field rules and renders inline invalid feedback. */
+function validateFormFields(form, rules) {
+    let firstInvalid = null;
+    for (const [name, rule] of Object.entries(rules)) {
+        const input = form.querySelector(`[name="${name}"]`);
+        if (!input) continue;
+        const val = String(input.value || '').trim();
+        let errorMsg = '';
+
+        if (rule.required && !val) {
+            errorMsg = rule.requiredMsg || 'This field is required.';
+        } else if (val) {
+            const checkVal = rule.transform ? rule.transform(val) : val;
+            if (rule.test && !rule.test(checkVal)) {
+                errorMsg = rule.message;
+            }
+        }
+
+        const feedbackEl = input.parentElement?.querySelector('.invalid-feedback');
+        if (errorMsg) {
+            input.classList.add('is-invalid');
+            if (feedbackEl) feedbackEl.textContent = errorMsg;
+            if (!firstInvalid) firstInvalid = input;
+        } else {
+            input.classList.remove('is-invalid');
+            if (feedbackEl) feedbackEl.textContent = '';
+        }
+    }
+    if (firstInvalid) {
+        firstInvalid.focus();
+        return false;
+    }
+    return true;
+}
+
+/** Clears invalid state as the user edits fields. */
+function bindClearInvalidOnInput(form) {
+    form.querySelectorAll('input, textarea, select').forEach((el) => {
+        el.addEventListener('input', () => {
+            el.classList.remove('is-invalid');
+            const fb = el.parentElement?.querySelector('.invalid-feedback');
+            if (fb) fb.textContent = '';
+        });
+    });
+}
+
 export function createFleetModule(ctx) {
     // ======================================================================
     // Buses
@@ -136,11 +205,15 @@ export function createFleetModule(ctx) {
                 <div class="rt-form-grid">
                     <div>
                         <label class="form-label" for="bus-number">Bus number</label>
-                        <input type="text" id="bus-number" name="bus_number" class="form-control" value="${escapeHtml(bus?.bus_number || '')}" required maxlength="50">
+                        <input type="text" id="bus-number" name="bus_number" class="form-control text-uppercase" value="${escapeHtml(bus?.bus_number || '')}" required maxlength="20" placeholder="e.g. 001 or DM-101">
+                        <div class="invalid-feedback"></div>
+                        <div class="form-text">Digits or short prefix + digits (e.g., 001, DM-101).</div>
                     </div>
                     <div>
                         <label class="form-label" for="bus-plate">Plate number</label>
-                        <input type="text" id="bus-plate" name="plate_number" class="form-control text-uppercase" value="${escapeHtml(bus?.plate_number || '')}" required maxlength="20" placeholder="e.g. LAB 1234">
+                        <input type="text" id="bus-plate" name="plate_number" class="form-control text-uppercase" value="${escapeHtml(bus?.plate_number || '')}" required maxlength="10" placeholder="e.g. LAB 1234">
+                        <div class="invalid-feedback"></div>
+                        <div class="form-text">Philippine LTO format: 2–3 letters + space/hyphen + 3–4 digits.</div>
                     </div>
                     <div>
                         <label class="form-label" for="bus-type">Type</label>
@@ -165,18 +238,44 @@ export function createFleetModule(ctx) {
                     <button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add bus'}</button>
                 </div>
             </form>`);
-        body.querySelector('form').addEventListener('submit', async (e) => {
+        const busForm = body.querySelector('form');
+        bindClearInvalidOnInput(busForm);
+        const plateInput = busForm.querySelector('#bus-plate');
+        plateInput.addEventListener('input', () => {
+            plateInput.value = plateInput.value.toUpperCase().replace(/[^A-Z0-9\s-]/g, '');
+        });
+        const busNumInput = busForm.querySelector('#bus-number');
+        busNumInput.addEventListener('input', () => {
+            busNumInput.value = busNumInput.value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+        });
+        busForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!e.target.reportValidity()) return;
-            const fd = new FormData(e.target);
+            const valid = validateFormFields(busForm, {
+                bus_number: {
+                    required: true,
+                    requiredMsg: 'Bus number is required.',
+                    transform: (v) => v.toUpperCase(),
+                    test: (v) => FORMAT_PATTERNS.busNumber.test(v),
+                    message: 'Use digits or prefix + digits (e.g., 001, 101, or DM-101).',
+                },
+                plate_number: {
+                    required: true,
+                    requiredMsg: 'Plate number is required.',
+                    transform: (v) => v.toUpperCase().replace(/\s+/g, ' '),
+                    test: (v) => FORMAT_PATTERNS.plateNumber.test(v),
+                    message: 'Use Philippine LTO format: e.g. LAB 1234 or LAD-4501.',
+                },
+            });
+            if (!valid || !busForm.reportValidity()) return;
+            const fd = new FormData(busForm);
             const status = fd.get('status');
             await withBusy(e.submitter, async () => {
                 try {
                     await apiRequest(isEdit ? `/admin/buses/${encodeURIComponent(bus.id)}` : '/admin/buses', {
                         method: isEdit ? 'PUT' : 'POST',
                         body: {
-                            bus_number: String(fd.get('bus_number')).trim(),
-                            plate_number: String(fd.get('plate_number')).trim().toUpperCase(),
+                            bus_number: String(fd.get('bus_number')).trim().toUpperCase(),
+                            plate_number: String(fd.get('plate_number')).trim().toUpperCase().replace(/\s+/g, ' '),
                             bus_type: fd.get('bus_type'),
                             // Seats are no longer shown; keep whatever was stored before.
                             seat_capacity: bus?.seat_capacity ?? null,
@@ -265,15 +364,21 @@ export function createFleetModule(ctx) {
                 <div class="rt-form-grid">
                     <div class="is-full">
                         <label class="form-label" for="drv-name">Full name</label>
-                        <input type="text" id="drv-name" name="full_name" class="form-control" value="${escapeHtml(driver?.full_name || '')}" required maxlength="150">
+                        <input type="text" id="drv-name" name="full_name" class="form-control" value="${escapeHtml(driver?.full_name || '')}" required maxlength="150" placeholder="e.g. Juan Dela Cruz">
+                        <div class="invalid-feedback"></div>
+                        <div class="form-text">Letters only — no numbers or special symbols.</div>
                     </div>
                     <div>
                         <label class="form-label" for="drv-license">License number</label>
-                        <input type="text" id="drv-license" name="license_number" class="form-control" value="${escapeHtml(driver?.license_number || '')}" required maxlength="50">
+                        <input type="text" id="drv-license" name="license_number" class="form-control text-uppercase" value="${escapeHtml(driver?.license_number || '')}" required maxlength="13" placeholder="e.g. L02-18-004512">
+                        <div class="invalid-feedback"></div>
+                        <div class="form-text">Philippine LTO format: X00-00-000000.</div>
                     </div>
                     <div>
                         <label class="form-label" for="drv-contact">Contact number <span class="rt-optional">(optional)</span></label>
-                        <input type="tel" id="drv-contact" name="contact_number" class="form-control" value="${escapeHtml(driver?.contact_number || '')}" maxlength="30">
+                        <input type="tel" id="drv-contact" name="contact_number" class="form-control" value="${escapeHtml(driver?.contact_number || '')}" maxlength="16" placeholder="e.g. 09171234567">
+                        <div class="invalid-feedback"></div>
+                        <div class="form-text">PH mobile: 09XXXXXXXXX or +639XXXXXXXXX.</div>
                     </div>
                 </div>
                 <div class="rt-form-actions">
@@ -281,18 +386,53 @@ export function createFleetModule(ctx) {
                     <button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add driver'}</button>
                 </div>
             </form>`);
-        body.querySelector('form').addEventListener('submit', async (e) => {
+        const drvForm = body.querySelector('form');
+        bindClearInvalidOnInput(drvForm);
+        const drvNameInput = drvForm.querySelector('#drv-name');
+        drvNameInput.addEventListener('input', () => {
+            drvNameInput.value = drvNameInput.value.replace(/[0-9]/g, '');
+        });
+        const drvLicenseInput = drvForm.querySelector('#drv-license');
+        drvLicenseInput.addEventListener('input', () => {
+            drvLicenseInput.value = formatLtoLicense(drvLicenseInput.value);
+        });
+        const drvContactInput = drvForm.querySelector('#drv-contact');
+        drvContactInput.addEventListener('input', () => {
+            drvContactInput.value = drvContactInput.value.replace(/[^0-9+\s-]/g, '');
+        });
+        drvForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!e.target.reportValidity()) return;
-            const fd = new FormData(e.target);
+            const valid = validateFormFields(drvForm, {
+                full_name: {
+                    required: true,
+                    requiredMsg: 'Driver full name is required.',
+                    test: (v) => FORMAT_PATTERNS.personName.test(v) && (v.match(/\p{L}/gu) || []).length >= 2,
+                    message: 'Enter a valid name using letters only (e.g., Juan Dela Cruz).',
+                },
+                license_number: {
+                    required: true,
+                    requiredMsg: 'LTO license number is required.',
+                    transform: (v) => v.toUpperCase(),
+                    test: (v) => FORMAT_PATTERNS.licenseNumber.test(v),
+                    message: 'Use Philippine LTO format: X00-00-000000 (e.g., L02-18-004512).',
+                },
+                contact_number: {
+                    required: false,
+                    transform: (v) => v.replace(/[\s-]+/g, ''),
+                    test: (v) => FORMAT_PATTERNS.phMobile.test(v),
+                    message: 'Use a valid PH mobile number: 09XXXXXXXXX or +639XXXXXXXXX.',
+                },
+            });
+            if (!valid || !drvForm.reportValidity()) return;
+            const fd = new FormData(drvForm);
             await withBusy(e.submitter, async () => {
                 try {
                     await apiRequest(isEdit ? `/admin/drivers/${encodeURIComponent(driver.id)}` : '/admin/drivers', {
                         method: isEdit ? 'PUT' : 'POST',
                         body: {
-                            full_name: String(fd.get('full_name')).trim(),
-                            license_number: String(fd.get('license_number')).trim(),
-                            contact_number: String(fd.get('contact_number') || '').trim() || null,
+                            full_name: String(fd.get('full_name')).trim().replace(/\s+/g, ' '),
+                            license_number: String(fd.get('license_number')).trim().toUpperCase(),
+                            contact_number: String(fd.get('contact_number') || '').trim().replace(/[\s-]+/g, '') || null,
                             is_active: isEdit ? driver.is_active : true,
                         },
                     });
@@ -371,11 +511,14 @@ export function createFleetModule(ctx) {
                 <div class="rt-form-grid">
                     <div>
                         <label class="form-label" for="term-code">Code</label>
-                        <input type="text" id="term-code" name="code" class="form-control text-uppercase" value="${escapeHtml(term?.code || '')}" required maxlength="30" placeholder="e.g. MATI">
+                        <input type="text" id="term-code" name="code" class="form-control text-uppercase" value="${escapeHtml(term?.code || '')}" required maxlength="20" placeholder="e.g. MATI">
+                        <div class="invalid-feedback"></div>
+                        <div class="form-text">Starts with a letter (e.g., MATI, TAGUM).</div>
                     </div>
                     <div>
                         <label class="form-label" for="term-name">Name</label>
-                        <input type="text" id="term-name" name="name" class="form-control" value="${escapeHtml(term?.name || '')}" required maxlength="150">
+                        <input type="text" id="term-name" name="name" class="form-control" value="${escapeHtml(term?.name || '')}" required maxlength="120" placeholder="e.g. Mati Bus Terminal">
+                        <div class="invalid-feedback"></div>
                     </div>
                     <div class="is-full">
                         <label class="form-label" for="term-loc">Location <span class="rt-optional">(optional)</span></label>
@@ -392,10 +535,31 @@ export function createFleetModule(ctx) {
                     <button type="submit" class="btn btn-primary">${isEdit ? 'Save changes' : 'Add terminal'}</button>
                 </div>
             </form>`);
-        body.querySelector('form').addEventListener('submit', async (e) => {
+        const termForm = body.querySelector('form');
+        bindClearInvalidOnInput(termForm);
+        const termCodeInput = termForm.querySelector('#term-code');
+        termCodeInput.addEventListener('input', () => {
+            termCodeInput.value = termCodeInput.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        });
+        termForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!e.target.reportValidity()) return;
-            const fd = new FormData(e.target);
+            const valid = validateFormFields(termForm, {
+                code: {
+                    required: true,
+                    requiredMsg: 'Terminal code is required.',
+                    transform: (v) => v.toUpperCase(),
+                    test: (v) => FORMAT_PATTERNS.terminalCode.test(v),
+                    message: 'Start with a letter; use uppercase letters, digits, - or _ (e.g., MATI).',
+                },
+                name: {
+                    required: true,
+                    requiredMsg: 'Terminal name is required.',
+                    test: (v) => FORMAT_PATTERNS.terminalName.test(v),
+                    message: 'Terminal name must start with a letter (e.g., Mati Bus Terminal).',
+                },
+            });
+            if (!valid || !termForm.reportValidity()) return;
+            const fd = new FormData(termForm);
             await withBusy(e.submitter, async () => {
                 try {
                     await apiRequest(isEdit ? `/admin/terminals/${encodeURIComponent(term.id)}` : '/admin/terminals', {
@@ -814,19 +978,23 @@ export function createFleetModule(ctx) {
                 <div class="rt-form-grid">
                     <div class="is-full">
                         <label class="form-label" for="tk-name">Full name</label>
-                        <input type="text" id="tk-name" name="full_name" class="form-control" required maxlength="150">
+                        <input type="text" id="tk-name" name="full_name" class="form-control" required maxlength="150" placeholder="e.g. Maria Santos">
+                        <div class="invalid-feedback"></div>
                     </div>
                     <div>
                         <label class="form-label" for="tk-user">Username</label>
-                        <input type="text" id="tk-user" name="username" class="form-control" required maxlength="50" placeholder="e.g. tk_mati" autocomplete="off">
+                        <input type="text" id="tk-user" name="username" class="form-control" required maxlength="32" placeholder="e.g. tk_mati" autocomplete="off">
+                        <div class="invalid-feedback"></div>
                     </div>
                     <div>
                         <label class="form-label" for="tk-email">Email</label>
-                        <input type="email" id="tk-email" name="email" class="form-control" required maxlength="255" autocomplete="off">
+                        <input type="email" id="tk-email" name="email" class="form-control" required maxlength="255" placeholder="e.g. tk.mati@gmail.com" autocomplete="off">
+                        <div class="invalid-feedback"></div>
                     </div>
                     <div>
                         <label class="form-label" for="tk-pw">Temporary password</label>
                         <input type="password" id="tk-pw" name="password" class="form-control" minlength="8" required autocomplete="new-password">
+                        <div class="invalid-feedback"></div>
                         <div class="form-text">At least 8 characters. They must change it at first sign-in.</div>
                     </div>
                     <div>
@@ -843,10 +1011,41 @@ export function createFleetModule(ctx) {
                     <button type="submit" class="btn btn-primary">Create account</button>
                 </div>
             </form>`, { subtitle: 'Share the username and temporary password with the timekeeper directly.' });
-        body.querySelector('form').addEventListener('submit', async (e) => {
+        const tkForm = body.querySelector('form');
+        bindClearInvalidOnInput(tkForm);
+        tkForm.querySelector('#tk-name').addEventListener('input', (ev) => {
+            ev.target.value = ev.target.value.replace(/[0-9]/g, '');
+        });
+        tkForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!e.target.reportValidity()) return;
-            const fd = new FormData(e.target);
+            const valid = validateFormFields(tkForm, {
+                full_name: {
+                    required: true,
+                    requiredMsg: 'Full name is required.',
+                    test: (v) => FORMAT_PATTERNS.personName.test(v) && (v.match(/\p{L}/gu) || []).length >= 2,
+                    message: 'Enter a valid name using letters only (e.g., Maria Santos).',
+                },
+                username: {
+                    required: true,
+                    requiredMsg: 'Username is required.',
+                    test: (v) => FORMAT_PATTERNS.username.test(v),
+                    message: 'Start with a letter (3–32 chars; letters, digits, ., _, - only).',
+                },
+                email: {
+                    required: true,
+                    requiredMsg: 'Email address is required.',
+                    test: (v) => FORMAT_PATTERNS.email.test(v),
+                    message: 'Enter a valid email address (e.g., staff@gmail.com).',
+                },
+                password: {
+                    required: true,
+                    requiredMsg: 'Temporary password is required.',
+                    test: (v) => v.length >= 8,
+                    message: 'Password must be at least 8 characters.',
+                },
+            });
+            if (!valid || !tkForm.reportValidity()) return;
+            const fd = new FormData(tkForm);
             await withBusy(e.submitter, async () => {
                 try {
                     await apiRequest('/admin/timekeepers', {
@@ -879,14 +1078,17 @@ export function createFleetModule(ctx) {
                     <div class="is-full">
                         <label class="form-label" for="tke-name">Full name</label>
                         <input type="text" id="tke-name" name="full_name" class="form-control" required maxlength="150" value="${escapeHtml(k.full_name)}">
+                        <div class="invalid-feedback"></div>
                     </div>
                     <div>
                         <label class="form-label" for="tke-user">Username</label>
-                        <input type="text" id="tke-user" name="username" class="form-control" required maxlength="50" value="${escapeHtml(k.username)}" autocomplete="off">
+                        <input type="text" id="tke-user" name="username" class="form-control" required maxlength="32" value="${escapeHtml(k.username)}" autocomplete="off">
+                        <div class="invalid-feedback"></div>
                     </div>
                     <div>
                         <label class="form-label" for="tke-email">Email</label>
                         <input type="email" id="tke-email" name="email" class="form-control" required maxlength="255" value="${escapeHtml(k.email)}" autocomplete="off">
+                        <div class="invalid-feedback"></div>
                     </div>
                 </div>
                 <div class="rt-form-actions">
@@ -894,10 +1096,35 @@ export function createFleetModule(ctx) {
                     <button type="submit" class="btn btn-primary">Save changes</button>
                 </div>
             </form>`, { subtitle: `@${k.username}` });
-        body.querySelector('form').addEventListener('submit', async (e) => {
+        const tkeForm = body.querySelector('form');
+        bindClearInvalidOnInput(tkeForm);
+        tkeForm.querySelector('#tke-name').addEventListener('input', (ev) => {
+            ev.target.value = ev.target.value.replace(/[0-9]/g, '');
+        });
+        tkeForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!e.target.reportValidity()) return;
-            const fd = new FormData(e.target);
+            const valid = validateFormFields(tkeForm, {
+                full_name: {
+                    required: true,
+                    requiredMsg: 'Full name is required.',
+                    test: (v) => FORMAT_PATTERNS.personName.test(v) && (v.match(/\p{L}/gu) || []).length >= 2,
+                    message: 'Enter a valid name using letters only (e.g., Maria Santos).',
+                },
+                username: {
+                    required: true,
+                    requiredMsg: 'Username is required.',
+                    test: (v) => FORMAT_PATTERNS.username.test(v),
+                    message: 'Start with a letter (3–32 chars; letters, digits, ., _, - only).',
+                },
+                email: {
+                    required: true,
+                    requiredMsg: 'Email address is required.',
+                    test: (v) => FORMAT_PATTERNS.email.test(v),
+                    message: 'Enter a valid email address (e.g., staff@gmail.com).',
+                },
+            });
+            if (!valid || !tkeForm.reportValidity()) return;
+            const fd = new FormData(tkeForm);
             await withBusy(e.submitter, async () => {
                 try {
                     await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}`, {

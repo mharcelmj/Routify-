@@ -90,12 +90,15 @@ final class TerminalController
     private function validateTerminalPayload(array $body): array
     {
         $v = new Validator();
-        $code = strtoupper($v->requiredString($body, 'code', 2, 32));
-        if ($code !== '' && preg_match('/^[A-Z0-9_-]+$/', $code) !== 1) {
-            $v->addError('code', 'The code field may only contain uppercase letters, numbers, underscores, and hyphens.');
+        $code = strtoupper($v->requiredString($body, 'code', 2, 20));
+        if ($code !== '' && preg_match('/^[A-Z][A-Z0-9_-]{1,19}$/', $code) !== 1) {
+            $v->addError('code', 'Terminal code must start with a letter and use uppercase letters, numbers, underscores, or hyphens (e.g., MATI, DAVAO).');
         }
 
         $name = $v->requiredString($body, 'name', 2, 120);
+        if ($name !== '' && preg_match('/^[\p{L}][\p{L}0-9\s.,\'()\/-]{1,119}$/u', $name) !== 1) {
+            $v->addError('name', 'Terminal name must start with a letter and contain valid text (e.g., Mati Bus Terminal).');
+        }
         $location = $v->optionalString($body, 'location', 255);
         $description = $v->optionalString($body, 'description', 1000);
         $isActive = $v->optionalBool($body, 'is_active', true);

@@ -50,7 +50,10 @@ final class RouteController
         $body = $request->getBody();
 
         $v = new Validator();
-        $routeCode = strtoupper($v->requiredString($body, 'route_code', 2, 50));
+        $routeCode = strtoupper($v->requiredString($body, 'route_code', 3, 50));
+        if ($routeCode !== '' && preg_match('/^[A-Z][A-Z0-9-]{2,49}$/', $routeCode) !== 1) {
+            $v->addError('route_code', 'Route code must start with a letter and use uppercase letters, numbers, or hyphens (e.g., MATI-DAVAO).');
+        }
         $name = $v->requiredString($body, 'name', 2, 150);
         $direction = $v->requiredString($body, 'direction', 2, 150);
         $isActive = $v->optionalBool($body, 'is_active', true);
@@ -77,7 +80,10 @@ final class RouteController
         $body = $request->getBody();
 
         $v = new Validator();
-        $routeCode = strtoupper($v->requiredString($body, 'route_code', 2, 50));
+        $routeCode = strtoupper($v->requiredString($body, 'route_code', 3, 50));
+        if ($routeCode !== '' && preg_match('/^[A-Z][A-Z0-9-]{2,49}$/', $routeCode) !== 1) {
+            $v->addError('route_code', 'Route code must start with a letter and use uppercase letters, numbers, or hyphens (e.g., MATI-DAVAO).');
+        }
         $name = $v->requiredString($body, 'name', 2, 150);
         $direction = $v->requiredString($body, 'direction', 2, 150);
         $isActive = $v->optionalBool($body, 'is_active', true);

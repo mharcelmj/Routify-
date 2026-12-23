@@ -117,8 +117,8 @@ final class BusController
     private function validateBusPayload(array $body): array
     {
         $v = new Validator();
-        $busNumber = $v->requiredString($body, 'bus_number', 1, 50);
-        $plateNumber = strtoupper($v->requiredString($body, 'plate_number', 1, 50));
+        $busNumber = $v->requiredBusNumber($body, 'bus_number');
+        $plateNumber = $v->requiredPlateNumber($body, 'plate_number');
         $busType = $v->requiredEnum($body, 'bus_type', BusService::VALID_TYPES);
         $seatCapacity = $v->optionalPositiveInt($body, 'seat_capacity', 1, 150);
 

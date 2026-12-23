@@ -88,9 +88,9 @@ final class DriverController
     private function validateDriverPayload(array $body): array
     {
         $v = new Validator();
-        $fullName = $v->requiredString($body, 'full_name', 2, 150);
-        $licenseNumber = strtoupper($v->requiredString($body, 'license_number', 3, 60));
-        $contactNumber = $v->optionalString($body, 'contact_number', 30);
+        $fullName = $v->requiredPersonName($body, 'full_name', 2, 150);
+        $licenseNumber = $v->requiredLicenseNumber($body, 'license_number');
+        $contactNumber = $v->optionalPhilippineMobile($body, 'contact_number');
         $isActive = $v->optionalBool($body, 'is_active', true);
         $v->throwIfFailed();
 
