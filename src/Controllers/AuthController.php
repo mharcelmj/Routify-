@@ -67,6 +67,56 @@ final class AuthController
         Response::ok($result, 'Signed in with Google successfully.');
     }
 
+    public function register(Request $request): void
+    {
+        $body = $request->getBody();
+        $v = new Validator();
+
+        $fullName = $v->requiredPersonName($body, 'full_name', 2, 150);
+        $username = $v->requiredUsername($body, 'username');
+        $email = $v->requiredEmail($body, 'email');
+        $password = $v->requiredPassword($body, 'password', 8, 128);
+        $confirmPassword = $body['confirm_password'] ?? null;
+        if (!is_string($confirmPassword) || !hash_equals($password, $confirmPassword)) {
+            $v->addError('confirm_password', 'Passwords do not match.');
+        }
+        $requestedTerminalId = $v->optionalUuid($body, 'requested_terminal_id');
+        $v->throwIfFailed();
+
+        $account = $this->authService->registerTimekeeper([
+            'full_name' => $fullName,
+            'username' => $username,
+            'email' => $email,
+            'password' => $password,
+            'requested_terminal_id' => $requestedTerminalId,
+        ], $request->getIpAddress());
+
+        Response::created(
+            $account,
+            'Timekeeper account created! Your registration is now pending administrator approval before you can sign in.'
+        );
+    }
+
+    public function googleRegister(Request $request): void
+    {
+        $body = $request->getBody();
+        $v = new Validator();
+        $credential = $v->requiredString($body, 'credential', 20, 8192);
+        $requestedTerminalId = $v->optionalUuid($body, 'requested_terminal_id');
+        $v->throwIfFailed();
+
+        $account = $this->authService->registerTimekeeperWithGoogle(
+            $credential,
+            $requestedTerminalId,
+            $request->getIpAddress()
+        );
+
+        Response::created(
+            $account,
+            'Google timekeeper account registered! Please wait for administrator approval before signing in.'
+        );
+    }
+
     public function logout(Request $request): void
     {
         $this->authService->logout($request->getIpAddress());

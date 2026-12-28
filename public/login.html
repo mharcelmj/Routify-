@@ -27,50 +27,129 @@
 
             <div class="rt-auth-form-wrap">
                 <div class="rt-auth-form">
-                    <span class="rt-eyebrow">Staff sign in</span>
-                    <h1>Welcome back</h1>
-                    <p class="lead">For Routify administrators and terminal timekeepers. Use the account your administrator gave you.</p>
-
-                    <div id="login-error" class="rt-callout is-danger d-none mb-3" role="alert"></div>
-
-                    <form id="login-form" novalidate>
-                        <div class="mb-3">
-                            <label for="identifier" class="form-label">Username or email</label>
-                            <input type="text" id="identifier" class="form-control" autocomplete="username" required placeholder="e.g. admin or tk_mati" autofocus>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="password" class="form-label">Password</label>
-                            <div class="rt-pw-field">
-                                <input type="password" id="password" class="form-control" autocomplete="current-password" required placeholder="Enter your password">
-                                <button type="button" id="btn-toggle-pw" class="btn btn-icon" aria-label="Show password">
-                                    <i class="bi bi-eye"></i>
-                                </button>
-                            </div>
-                        </div>
-
-                        <div class="form-check mb-4">
-                            <input class="form-check-input" type="checkbox" id="remember">
-                            <label class="form-check-label" for="remember">Remember my username on this device</label>
-                        </div>
-
-                        <button type="submit" id="btn-login" class="btn btn-brand w-100 py-2">
+                    <div class="rt-auth-tabs mb-3" role="tablist" aria-label="Staff authentication mode">
+                        <button type="button" id="tab-signin" class="active" role="tab" aria-selected="true" aria-controls="pane-signin">
                             <i class="bi bi-box-arrow-in-right"></i>Sign in
                         </button>
-                    </form>
-
-                    <div id="google-signin-section" class="rt-google-section">
-                        <div class="rt-auth-divider" aria-hidden="true"><span>or</span></div>
-                        <div id="google-signin-btn" class="rt-google-btn-host"></div>
-                        <button type="button" id="google-signin-fallback" class="btn btn-outline-secondary w-100 py-2 rt-google-fallback d-none" disabled>
-                            <i class="bi bi-google"></i>Sign in with Google <span class="rt-google-badge">Set GOOGLE_CLIENT_ID</span>
+                        <button type="button" id="tab-register" role="tab" aria-selected="false" aria-controls="pane-register">
+                            <i class="bi bi-person-plus"></i>Timekeeper sign up
                         </button>
                     </div>
 
-                    <p class="rt-auth-note">
-                        <i class="bi bi-shield-lock"></i>
-                        Only registered Routify administrators and terminal timekeepers can sign in (with password or linked Google email).
-                    </p>
+                    <div id="login-error" class="rt-callout is-danger d-none mb-3" role="alert"></div>
+                    <div id="login-success" class="rt-callout is-success d-none mb-3" role="status"></div>
+
+                    <!-- ========================================== Sign In Pane -->
+                    <div id="pane-signin" role="tabpanel" aria-labelledby="tab-signin">
+                        <span class="rt-eyebrow">Staff sign in</span>
+                        <h1>Welcome back</h1>
+                        <p class="lead">For Routify administrators and approved terminal timekeepers.</p>
+
+                        <form id="login-form" novalidate>
+                            <div class="mb-3">
+                                <label for="identifier" class="form-label">Username or email</label>
+                                <input type="text" id="identifier" class="form-control" autocomplete="username" required placeholder="e.g. routifyadmin or tk_mati" autofocus>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="password" class="form-label">Password</label>
+                                <div class="rt-pw-field">
+                                    <input type="password" id="password" class="form-control" autocomplete="current-password" required placeholder="Enter your password">
+                                    <button type="button" id="btn-toggle-pw" class="btn btn-icon" aria-label="Show password">
+                                        <i class="bi bi-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="form-check mb-4">
+                                <input class="form-check-input" type="checkbox" id="remember">
+                                <label class="form-check-label" for="remember">Remember my username on this device</label>
+                            </div>
+
+                            <button type="submit" id="btn-login" class="btn btn-brand w-100 py-2">
+                                <i class="bi bi-box-arrow-in-right"></i>Sign in
+                            </button>
+                        </form>
+
+                        <div id="google-signin-section" class="rt-google-section">
+                            <div class="rt-auth-divider" aria-hidden="true"><span>or</span></div>
+                            <div id="google-signin-btn" class="rt-google-btn-host"></div>
+                            <button type="button" id="google-signin-fallback" class="btn btn-outline-secondary w-100 py-2 rt-google-fallback d-none" disabled>
+                                <i class="bi bi-google"></i>Sign in with Google <span class="rt-google-badge">Set GOOGLE_CLIENT_ID</span>
+                            </button>
+                        </div>
+
+                        <p class="rt-auth-note">
+                            <i class="bi bi-shield-lock"></i>
+                            New terminal timekeeper? Switch to <strong>Timekeeper sign up</strong> to create your account and request admin approval.
+                        </p>
+                    </div>
+
+                    <!-- ================================ Timekeeper Sign Up Pane -->
+                    <div id="pane-register" role="tabpanel" aria-labelledby="tab-register" hidden>
+                        <span class="rt-eyebrow">Timekeeper registration</span>
+                        <h1>Create your account</h1>
+                        <p class="lead">Sign up for a timekeeper account. An administrator will review and approve your request before you can proceed.</p>
+
+                        <form id="register-form" novalidate>
+                            <div class="mb-3">
+                                <label for="reg-name" class="form-label">Full name</label>
+                                <input type="text" id="reg-name" name="full_name" class="form-control" autocomplete="name" required maxlength="150" placeholder="e.g. Maria Santos">
+                                <div class="invalid-feedback"></div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-sm-6">
+                                    <label for="reg-username" class="form-label">Username</label>
+                                    <input type="text" id="reg-username" name="username" class="form-control" autocomplete="username" required maxlength="32" placeholder="e.g. tk_tagum">
+                                    <div class="invalid-feedback"></div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label for="reg-email" class="form-label">Email address</label>
+                                    <input type="email" id="reg-email" name="email" class="form-control" autocomplete="email" required maxlength="255" placeholder="e.g. maria@gmail.com">
+                                    <div class="invalid-feedback"></div>
+                                </div>
+                            </div>
+
+                            <div class="mb-3">
+                                <label for="reg-terminal" class="form-label">Assigned / preferred terminal <span class="rt-optional">(optional)</span></label>
+                                <select id="reg-terminal" name="requested_terminal_id" class="form-select">
+                                    <option value="">Let the admin assign my terminal</option>
+                                </select>
+                                <div class="form-text">Helps the administrator verify which terminal you operate at.</div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-sm-6">
+                                    <label for="reg-password" class="form-label">Password</label>
+                                    <input type="password" id="reg-password" name="password" class="form-control" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="At least 8 characters">
+                                    <div class="invalid-feedback"></div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <label for="reg-confirm" class="form-label">Confirm password</label>
+                                    <input type="password" id="reg-confirm" name="confirm_password" class="form-control" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="Re-enter password">
+                                    <div class="invalid-feedback"></div>
+                                </div>
+                            </div>
+
+                            <button type="submit" id="btn-register" class="btn btn-brand w-100 py-2">
+                                <i class="bi bi-person-check"></i>Submit for admin approval
+                            </button>
+                        </form>
+
+                        <div id="google-signup-section" class="rt-google-section">
+                            <div class="rt-auth-divider" aria-hidden="true"><span>or sign up with Google</span></div>
+                            <div id="google-signup-btn" class="rt-google-btn-host"></div>
+                            <button type="button" id="google-signup-fallback" class="btn btn-outline-secondary w-100 py-2 rt-google-fallback d-none" disabled>
+                                <i class="bi bi-google"></i>Sign up with Google <span class="rt-google-badge">Set GOOGLE_CLIENT_ID</span>
+                            </button>
+                        </div>
+
+                        <p class="rt-auth-note">
+                            <i class="bi bi-hourglass-split"></i>
+                            Accounts created here stay <strong>pending</strong> until an administrator approves your request and assigns your terminal.
+                        </p>
+                    </div>
                 </div>
             </div>
 
@@ -111,7 +190,7 @@
                 </g>
             </svg>
             <h2>Every checkpoint, logged as it happens.</h2>
-            <p>Timekeepers record arrivals and departures at each terminal. Admins see the whole corridor live, and commuters get honest arrival estimates.</p>
+            <p>Timekeepers record arrivals and departures at each terminal. Admins approve accounts, see the whole corridor live, and commuters get honest arrival estimates.</p>
         </aside>
     </div>
 

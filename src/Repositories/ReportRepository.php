@@ -76,7 +76,10 @@ final class ReportRepository
                  WHERE dd.operating_date = :operating_date AND tu.is_delayed_submission = true) AS delayed_submissions_today,
                 (SELECT COUNT(*)
                  FROM public.announcements
-                 WHERE status = 'published' AND (expires_at IS NULL OR expires_at > NOW())) AS active_announcements"
+                 WHERE status = 'published' AND (expires_at IS NULL OR expires_at > NOW())) AS active_announcements,
+                (SELECT COUNT(*)
+                 FROM public.users
+                 WHERE role = 'timekeeper' AND approval_status = 'pending') AS pending_timekeeper_approvals"
         );
         $alertsStmt->execute([':operating_date' => $operatingDate]);
         $alerts = $alertsStmt->fetch() ?: [];
@@ -118,6 +121,7 @@ final class ReportRepository
                 'pending_correction_requests' => (int) ($alerts['pending_correction_requests'] ?? 0),
                 'delayed_submissions_today' => (int) ($alerts['delayed_submissions_today'] ?? 0),
                 'active_announcements' => (int) ($alerts['active_announcements'] ?? 0),
+                'pending_timekeeper_approvals' => (int) ($alerts['pending_timekeeper_approvals'] ?? 0),
             ],
         ];
     }

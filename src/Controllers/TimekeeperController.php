@@ -33,6 +33,7 @@ final class TimekeeperController
 
         $filters = [
             'is_active' => PgHelper::parseOptionalBoolQuery($request->query('is_active')),
+            'approval_status' => $request->query('approval_status'),
             'assigned' => PgHelper::parseOptionalBoolQuery($request->query('assigned')),
             'terminal_id' => $terminalId,
             'search' => $request->query('search'),
@@ -133,6 +134,29 @@ final class TimekeeperController
 
         $timekeeper = $this->timekeeperService->updateStatus($actor, $id, $isActive, $request->getIpAddress());
         Response::ok($timekeeper, 'Timekeeper status updated successfully.');
+    }
+
+    public function approve(Request $request): void
+    {
+        $actor = AuthContext::requireCurrent();
+        $id = PgHelper::requireUuid($request->param('id'), 'timekeeper ID');
+        $body = $request->getBody();
+
+        $v = new Validator();
+        $terminalId = $v->optionalUuid($body, 'terminal_id');
+        $v->throwIfFailed();
+
+        $timekeeper = $this->timekeeperService->approve($actor, $id, $terminalId, $request->getIpAddress());
+        Response::ok($timekeeper, 'Timekeeper account approved successfully.');
+    }
+
+    public function reject(Request $request): void
+    {
+        $actor = AuthContext::requireCurrent();
+        $id = PgHelper::requireUuid($request->param('id'), 'timekeeper ID');
+
+        $timekeeper = $this->timekeeperService->reject($actor, $id, $request->getIpAddress());
+        Response::ok($timekeeper, 'Timekeeper registration declined.');
     }
 
     public function assignTerminal(Request $request): void

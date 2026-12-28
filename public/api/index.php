@@ -148,7 +148,11 @@ $get = static function (string $key) use (&$services): object {
         $services['tracking_subject'] = $subject;
     }
 
-    $services['auth_service'] ??= new AuthService($services['user_repo'], $services['activity_logs']);
+    $services['auth_service'] ??= new AuthService(
+        $services['user_repo'],
+        $services['activity_logs'],
+        $services['terminal_repo']
+    );
     $services['bus_service'] ??= new BusService($services['bus_repo'], $services['activity_logs']);
     $services['driver_service'] ??= new DriverService($services['driver_repo'], $services['activity_logs']);
     $services['terminal_service'] ??= new TerminalService($services['terminal_repo'], $services['activity_logs']);
@@ -325,6 +329,18 @@ $router->group('/v1/auth', [], static function (Router $r) use ($get, $requireAu
         $ctrl->googleLogin($req);
     });
 
+    $r->post('/register', static function (Request $req) use ($get): void {
+        /** @var AuthController $ctrl */
+        $ctrl = $get('auth_controller');
+        $ctrl->register($req);
+    });
+
+    $r->post('/google-register', static function (Request $req) use ($get): void {
+        /** @var AuthController $ctrl */
+        $ctrl = $get('auth_controller');
+        $ctrl->googleRegister($req);
+    });
+
     $r->get('/csrf', static function (Request $req) use ($get): void {
         SessionManager::start();
         /** @var AuthController $ctrl */
@@ -397,6 +413,8 @@ $router->group('/v1/admin', [$requireAuth, $requireAdmin, $requireCsrf], static 
     $r->get('/timekeepers/{id}', static fn(Request $req) => $get('timekeeper_controller')->show($req));
     $r->put('/timekeepers/{id}', static fn(Request $req) => $get('timekeeper_controller')->update($req));
     $r->patch('/timekeepers/{id}/status', static fn(Request $req) => $get('timekeeper_controller')->updateStatus($req));
+    $r->post('/timekeepers/{id}/approve', static fn(Request $req) => $get('timekeeper_controller')->approve($req));
+    $r->post('/timekeepers/{id}/reject', static fn(Request $req) => $get('timekeeper_controller')->reject($req));
     $r->put('/timekeepers/{id}/assignment', static fn(Request $req) => $get('timekeeper_controller')->assignTerminal($req));
     $r->delete('/timekeepers/{id}/assignment', static fn(Request $req) => $get('timekeeper_controller')->unassignTerminal($req));
     $r->post('/timekeepers/{id}/reset-password', static fn(Request $req) => $get('timekeeper_controller')->resetPassword($req));

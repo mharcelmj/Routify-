@@ -188,6 +188,9 @@ final class TimekeeperService
     public function updateStatus(AuthContext $actor, string $id, bool $isActive, ?string $ipAddress): array
     {
         $existing = $this->requireTimekeeperUser($id);
+        if (($existing['approval_status'] ?? 'approved') !== 'approved') {
+            throw HttpException::conflict('Approve this timekeeper registration first before changing active status.');
+        }
 
         return Database::transaction(function () use ($actor, $id, $existing, $isActive, $ipAddress): array {
             $releasedTerminal = null;
@@ -220,6 +223,118 @@ final class TimekeeperService
     }
 
     /**
+     * Approves a pending (or previously declined) self-registered timekeeper account,
+     * activates it, and optionally assigns them to an available terminal in one transaction.
+     *
+     * @return array<string, mixed>
+     */
+    public function approve(
+        AuthContext $actor,
+        string $userId,
+        ?string $terminalId,
+        ?string $ipAddress
+    ): array {
+        $existing = $this->requireTimekeeperUser($userId);
+
+        if (($existing['approval_status'] ?? 'approved') === 'approved' && $existing['is_active']) {
+            throw HttpException::conflict('This timekeeper account is already approved and active.');
+        }
+
+        if ($terminalId !== null) {
+            $this->assertTerminalAvailableForAssignment($terminalId, $userId);
+        }
+
+        return Database::transaction(function () use ($actor, $userId, $existing, $terminalId, $ipAddress): array {
+            $this->users->updateApprovalStatus($userId, 'approved', true, $actor->id);
+
+            if ($terminalId !== null) {
+                $currentAssignment = $this->assignments->findActiveByUserId($userId);
+                if ($currentAssignment !== null && $currentAssignment['terminal_id'] !== $terminalId) {
+                    $this->assignments->deactivateActiveForUser($userId);
+                }
+                if ($currentAssignment === null || $currentAssignment['terminal_id'] !== $terminalId) {
+                    $this->assignments->createActive($userId, $terminalId, $actor->id);
+                }
+            }
+
+            $updated = $this->getById($userId);
+
+            $this->activityLogs->record(
+                $actor->id,
+                'timekeeper.approved',
+                'user',
+                $userId,
+                sprintf(
+                    'Approved timekeeper registration for %s (@%s)%s.',
+                    $updated['full_name'],
+                    $updated['username'],
+                    $updated['assigned_terminal'] !== null
+                        ? ' and assigned to ' . $updated['assigned_terminal']['name']
+                        : ''
+                ),
+                [
+                    'approval_status' => $existing['approval_status'] ?? 'pending',
+                    'is_active' => $existing['is_active'],
+                ],
+                [
+                    'approval_status' => 'approved',
+                    'is_active' => true,
+                    'assigned_terminal_id' => $updated['assigned_terminal']['id'] ?? null,
+                ],
+                $ipAddress
+            );
+
+            return $updated;
+        });
+    }
+
+    /**
+     * Declines a pending timekeeper registration request so the user cannot sign in.
+     *
+     * @return array<string, mixed>
+     */
+    public function reject(AuthContext $actor, string $userId, ?string $ipAddress): array
+    {
+        $existing = $this->requireTimekeeperUser($userId);
+
+        if (($existing['approval_status'] ?? 'approved') !== 'pending') {
+            throw HttpException::conflict('Only pending timekeeper registration requests can be declined.');
+        }
+
+        return Database::transaction(function () use ($actor, $userId, $existing, $ipAddress): array {
+            if ($existing['assigned_terminal'] !== null) {
+                $this->assignments->deactivateActiveForUser($userId);
+            }
+
+            $this->users->updateApprovalStatus($userId, 'rejected', false, $actor->id);
+            $updated = $this->getById($userId);
+
+            $this->activityLogs->record(
+                $actor->id,
+                'timekeeper.rejected',
+                'user',
+                $userId,
+                sprintf(
+                    'Declined timekeeper registration for %s (@%s).',
+                    $updated['full_name'],
+                    $updated['username']
+                ),
+                [
+                    'approval_status' => $existing['approval_status'] ?? 'pending',
+                    'is_active' => $existing['is_active'],
+                ],
+                [
+                    'approval_status' => 'rejected',
+                    'is_active' => false,
+                ],
+                $ipAddress
+            );
+
+            return $updated;
+        });
+    }
+
+    /**
      * Assigns or reassigns a timekeeper to a terminal under strict 1-to-1 active assignment rules.
      *
      * @return array<string, mixed>
@@ -227,6 +342,10 @@ final class TimekeeperService
     public function assignTerminal(AuthContext $actor, string $userId, string $terminalId, ?string $ipAddress): array
     {
         $user = $this->requireTimekeeperUser($userId);
+
+        if (($user['approval_status'] ?? 'approved') !== 'approved') {
+            throw HttpException::conflict('Cannot assign a terminal until this timekeeper account is approved.');
+        }
 
         if (!$user['is_active']) {
             throw HttpException::conflict('Cannot assign a terminal to an inactive timekeeper account. Activate the account first.');

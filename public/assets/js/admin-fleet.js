@@ -635,7 +635,7 @@ export function createFleetModule(ctx) {
             return;
         }
         const current = t.assigned_timekeeper;
-        const options = tks.filter((k) => k.is_active && k.id !== current?.id);
+        const options = tks.filter((k) => k.is_active && (k.approval_status || 'approved') === 'approved' && k.id !== current?.id);
         const body = ctx.openModal(`${current ? 'Change' : 'Assign'} timekeeper`, `
             <form novalidate>
                 <div class="rt-confirm-summary mb-3">
@@ -893,26 +893,60 @@ export function createFleetModule(ctx) {
     // ======================================================================
     // Timekeepers
     // ======================================================================
+    function tkStatusBadge(k) {
+        const approval = k.approval_status || 'approved';
+        if (approval === 'pending') {
+            return '<span class="rt-badge is-warning"><i class="bi bi-hourglass-split"></i>Pending approval</span>';
+        }
+        if (approval === 'rejected') {
+            return '<span class="rt-badge is-danger"><i class="bi bi-x-circle"></i>Declined</span>';
+        }
+        return activeBadge(k.is_active);
+    }
+
+    function tkStatusRank(k) {
+        const approval = k.approval_status || 'approved';
+        if (approval === 'pending') return 0;
+        if (approval === 'approved' && k.is_active) return 1;
+        if (approval === 'approved') return 2;
+        return 3;
+    }
+
     const tkTable = createTable(document.getElementById('timekeepers-table'), {
         colspan: 5,
         countNoun: 'accounts',
-        empty: { icon: 'bi-person-badge', title: 'No timekeeper accounts', text: 'Create an account for each terminal’s timekeeper.' },
-        searchText: (k) => [k.full_name, k.username, k.email, k.assigned_terminal?.name, k.assigned_terminal?.code].join(' '),
+        empty: { icon: 'bi-person-badge', title: 'No timekeeper accounts', text: 'Timekeepers can sign up on the login page for approval, or you can create an account here.' },
+        searchText: (k) => [k.full_name, k.username, k.email, k.assigned_terminal?.name, k.assigned_terminal?.code, k.requested_terminal?.name].join(' '),
         filters: {
             status: (k, v) => {
-                if (v === 'active') return k.is_active;
-                if (v === 'inactive') return !k.is_active;
-                return k.is_active && !k.assigned_terminal;
+                const approval = k.approval_status || 'approved';
+                if (v === 'pending') return approval === 'pending';
+                if (v === 'rejected') return approval === 'rejected';
+                if (v === 'active') return approval === 'approved' && k.is_active;
+                if (v === 'inactive') return approval === 'approved' && !k.is_active;
+                return approval === 'approved' && k.is_active && !k.assigned_terminal;
             },
         },
         sorters: {
             name: (k) => k.full_name,
-            terminal: (k) => k.assigned_terminal?.name || '',
+            terminal: (k) => k.assigned_terminal?.name || k.requested_terminal?.name || '',
             login: (k) => k.last_login_at || '',
-            status: (k) => (k.is_active ? 0 : 1),
+            status: (k) => tkStatusRank(k),
         },
-        defaultSort: { key: 'name', dir: 'asc' },
-        renderRow: (k) => `
+        defaultSort: { key: 'status', dir: 'asc' },
+        renderRow: (k) => {
+            const approval = k.approval_status || 'approved';
+            const isPending = approval === 'pending';
+            const isRejected = approval === 'rejected';
+            const isApproved = approval === 'approved';
+            const terminalCell = k.assigned_terminal
+                ? `<span class="rt-tag is-navy"><i class="bi bi-geo-alt"></i>${escapeHtml(k.assigned_terminal.name)}</span>`
+                : (isPending && k.requested_terminal
+                    ? `<span class="rt-tag"><i class="bi bi-pin-angle"></i>Requested: ${escapeHtml(k.requested_terminal.name)}</span>`
+                    : (isPending
+                        ? '<span class="rt-subtle rt-small">Awaiting approval</span>'
+                        : '<span class="rt-badge is-warning">No terminal</span>'));
+            return `
             <tr>
                 <td data-label="Timekeeper">
                     <div class="d-flex align-items-center gap-2">
@@ -923,29 +957,33 @@ export function createFleetModule(ctx) {
                         </div>
                     </div>
                 </td>
-                <td data-label="Terminal">${k.assigned_terminal
-                    ? `<span class="rt-tag is-navy"><i class="bi bi-geo-alt"></i>${escapeHtml(k.assigned_terminal.name)}</span>`
-                    : '<span class="rt-badge is-warning">No terminal</span>'}</td>
-                <td data-label="Last sign-in" class="rt-small">${k.last_login_at ? `<span title="${escapeHtml(formatDateTime(k.last_login_at))}">${escapeHtml(formatRelative(k.last_login_at))}</span>` : '<span class="rt-subtle">Never</span>'}${k.must_change_password ? '<div class="rt-cell-sub text-warning">Must change password</div>' : ''}</td>
-                <td data-label="Status">${activeBadge(k.is_active)}</td>
+                <td data-label="Terminal">${terminalCell}</td>
+                <td data-label="Last sign-in" class="rt-small">${k.last_login_at ? `<span title="${escapeHtml(formatDateTime(k.last_login_at))}">${escapeHtml(formatRelative(k.last_login_at))}</span>` : `<span class="rt-subtle">${isPending ? 'Applied ' + escapeHtml(formatRelative(k.created_at)) : 'Never'}</span>`}${k.must_change_password ? '<div class="rt-cell-sub text-warning">Must change password</div>' : ''}</td>
+                <td data-label="Status">${tkStatusBadge(k)}</td>
                 <td class="text-end">
                     <div class="rt-actions">
-                        ${k.is_active ? `<button class="btn btn-sm btn-secondary" data-tk-assign="${escapeHtml(k.id)}"><i class="bi bi-geo-alt"></i>${k.assigned_terminal ? 'Change terminal' : 'Assign terminal'}</button>` : ''}
+                        ${isPending ? `
+                            <button class="btn btn-sm btn-primary" data-tk-approve="${escapeHtml(k.id)}"><i class="bi bi-check-lg"></i>Approve</button>
+                            <button class="btn btn-sm btn-outline-danger" data-tk-reject="${escapeHtml(k.id)}"><i class="bi bi-x-lg"></i>Decline</button>
+                        ` : (isApproved && k.is_active ? `<button class="btn btn-sm btn-secondary" data-tk-assign="${escapeHtml(k.id)}"><i class="bi bi-geo-alt"></i>${k.assigned_terminal ? 'Change terminal' : 'Assign terminal'}</button>` : '')}
                         <div class="dropdown">
                             <button class="btn btn-icon btn-sm btn-secondary" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More actions for ${escapeHtml(k.full_name)}"><i class="bi bi-three-dots"></i></button>
                             <ul class="dropdown-menu dropdown-menu-end">
+                                ${isRejected ? `<li><button class="dropdown-item text-success" data-tk-approve="${escapeHtml(k.id)}"><i class="bi bi-person-check"></i>Approve account</button></li><li><hr class="dropdown-divider"></li>` : ''}
                                 <li><button class="dropdown-item" data-tk-edit="${escapeHtml(k.id)}"><i class="bi bi-pencil"></i>Edit account</button></li>
-                                <li><button class="dropdown-item" data-tk-reset="${escapeHtml(k.id)}"><i class="bi bi-key"></i>Reset password</button></li>
+                                ${isApproved ? `<li><button class="dropdown-item" data-tk-reset="${escapeHtml(k.id)}"><i class="bi bi-key"></i>Reset password</button></li>` : ''}
                                 ${k.assigned_terminal ? `<li><button class="dropdown-item" data-tk-unassign="${escapeHtml(k.id)}"><i class="bi bi-person-dash"></i>Remove from terminal</button></li>` : ''}
-                                <li><hr class="dropdown-divider"></li>
-                                <li><button class="dropdown-item ${k.is_active ? 'text-danger' : ''}" data-tk-toggle="${escapeHtml(k.id)}"><i class="bi bi-${k.is_active ? 'person-slash' : 'person-check'}"></i>${k.is_active ? 'Deactivate account' : 'Activate account'}</button></li>
+                                ${isApproved ? `<li><hr class="dropdown-divider"></li><li><button class="dropdown-item ${k.is_active ? 'text-danger' : ''}" data-tk-toggle="${escapeHtml(k.id)}"><i class="bi bi-${k.is_active ? 'person-slash' : 'person-check'}"></i>${k.is_active ? 'Deactivate account' : 'Activate account'}</button></li>` : ''}
                             </ul>
                         </div>
                     </div>
                 </td>
-            </tr>`,
+            </tr>`;
+        },
         onRendered: (body) => {
             const find = (id) => tkTable.rows.find((k) => k.id === id);
+            body.querySelectorAll('[data-tk-approve]').forEach((b) => b.addEventListener('click', () => openApproveTimekeeperModal(find(b.getAttribute('data-tk-approve')))));
+            body.querySelectorAll('[data-tk-reject]').forEach((b) => b.addEventListener('click', () => rejectTimekeeper(find(b.getAttribute('data-tk-reject')))));
             body.querySelectorAll('[data-tk-assign]').forEach((b) => b.addEventListener('click', () => openAssignTerminalModal(find(b.getAttribute('data-tk-assign')))));
             body.querySelectorAll('[data-tk-edit]').forEach((b) => b.addEventListener('click', () => openTimekeeperEditModal(find(b.getAttribute('data-tk-edit')))));
             body.querySelectorAll('[data-tk-reset]').forEach((b) => b.addEventListener('click', () => openResetPasswordModal(find(b.getAttribute('data-tk-reset')))));
@@ -958,10 +996,91 @@ export function createFleetModule(ctx) {
     async function loadTimekeepers({ silent = false } = {}) {
         if (!silent) tkTable.setLoading();
         try {
-            tkTable.setRows((await apiRequest('/admin/timekeepers?per_page=100')).data || []);
+            const rows = (await apiRequest('/admin/timekeepers?per_page=100')).data || [];
+            tkTable.setRows(rows);
+            const pendingCount = rows.filter((k) => (k.approval_status || 'approved') === 'pending').length;
+            const badge = document.getElementById('tk-pending-badge');
+            if (badge) {
+                badge.hidden = pendingCount === 0;
+                badge.textContent = String(pendingCount);
+            }
         } catch (err) {
             tkTable.setError(formatErrorDetails(err));
             throw err;
+        }
+    }
+
+    async function openApproveTimekeeperModal(k) {
+        if (!k) return;
+        let terms;
+        try {
+            terms = (await apiRequest('/admin/terminals?is_active=true&per_page=100')).data || [];
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
+            return;
+        }
+        const freeTerms = terms.filter((t) => !t.assigned_timekeeper);
+        const requestedId = k.requested_terminal?.id || '';
+        const requestedIsFree = requestedId && freeTerms.some((t) => t.id === requestedId);
+
+        const body = ctx.openModal('Approve timekeeper account', `
+            <form novalidate>
+                <div class="rt-confirm-summary mb-3">
+                    <div class="rt-small rt-muted">Applicant</div>
+                    <div><strong>${escapeHtml(k.full_name)}</strong> <span class="rt-small rt-muted">@${escapeHtml(k.username)}</span></div>
+                    <div class="rt-small rt-muted">${escapeHtml(k.email)}</div>
+                    ${k.requested_terminal ? `<div class="rt-small mt-1"><i class="bi bi-pin-angle me-1"></i>Requested terminal: <strong>${escapeHtml(k.requested_terminal.name)}</strong>${requestedIsFree ? '' : ' <span class="text-warning">(currently assigned to someone else)</span>'}</div>` : ''}
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="approve-tk-term">Assign terminal now <span class="rt-optional">(optional)</span></label>
+                    <select id="approve-tk-term" name="terminal_id" class="form-select">
+                        <option value="">Approve only — assign terminal later</option>
+                        ${freeTerms.map((t) => `<option value="${escapeHtml(t.id)}" ${t.id === requestedId && requestedIsFree ? 'selected' : ''}>${escapeHtml(t.name)} (${escapeHtml(t.code)})</option>`).join('')}
+                    </select>
+                    <div class="form-text">Only unassigned active terminals are shown (strict 1-to-1 rule).</div>
+                </div>
+                <div class="rt-form-actions">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Approve timekeeper</button>
+                </div>
+            </form>`);
+
+        body.querySelector('form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const terminalId = new FormData(e.target).get('terminal_id') || null;
+            await withBusy(e.submitter, async () => {
+                try {
+                    await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}/approve`, {
+                        method: 'POST',
+                        body: { terminal_id: terminalId },
+                    });
+                    ctx.closeModal();
+                    showToast(`${k.full_name} approved${terminalId ? ' and assigned to terminal' : ''}. They can now sign in.`);
+                    await Promise.all([loadTimekeepers({ silent: true }), loadTerminals({ silent: true })]);
+                    ctx.onDataMutated();
+                } catch (err) {
+                    showToast(formatErrorDetails(err), 'danger');
+                }
+            });
+        });
+    }
+
+    async function rejectTimekeeper(k) {
+        if (!k) return;
+        const ok = await confirmDialog({
+            title: `Decline registration for ${k.full_name}?`,
+            bodyHtml: `<p class="mb-0"><strong>@${escapeHtml(k.username)}</strong> (${escapeHtml(k.email)}) will not be able to sign in. You can still approve them later from the account menu if needed.</p>`,
+            confirmLabel: 'Decline registration',
+            tone: 'danger',
+        });
+        if (!ok) return;
+        try {
+            await apiRequest(`/admin/timekeepers/${encodeURIComponent(k.id)}/reject`, { method: 'POST' });
+            showToast(`Declined registration for ${k.full_name}.`, 'warning');
+            await loadTimekeepers({ silent: true });
+            ctx.onDataMutated();
+        } catch (err) {
+            showToast(formatErrorDetails(err), 'danger');
         }
     }
 

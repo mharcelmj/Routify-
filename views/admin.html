@@ -42,7 +42,7 @@
             <div class="rt-nav-group">
                 <div class="rt-nav-label">Fleet &amp; Network</div>
                 <a class="rt-nav-link" href="#buses" data-section="buses"><i class="bi bi-bus-front"></i>Buses &amp; Drivers</a>
-                <a class="rt-nav-link" href="#terminals" data-section="terminals"><i class="bi bi-geo-alt"></i>Terminals &amp; Timekeepers</a>
+                <a class="rt-nav-link" href="#terminals" data-section="terminals"><i class="bi bi-geo-alt"></i>Terminals &amp; Timekeepers<span class="rt-count is-warning" id="nav-count-terminals" hidden></span></a>
                 <a class="rt-nav-link" href="#routes" data-section="routes"><i class="bi bi-signpost-split"></i>Routes &amp; ETAs</a>
             </div>
             <div class="rt-nav-group">
@@ -430,7 +430,7 @@
                 </div>
                 <div class="rt-tabs mb-3" data-page-tabs role="tablist">
                     <button type="button" data-tab="terminals-table" class="active" role="tab">Terminals</button>
-                    <button type="button" data-tab="timekeepers-table" role="tab">Timekeepers</button>
+                    <button type="button" data-tab="timekeepers-table" role="tab">Timekeepers <span class="rt-count is-warning" id="tk-pending-badge" hidden>0</span></button>
                 </div>
                 <div class="rt-card rt-table-card" id="terminals-table">
                     <div class="rt-toolbar">
@@ -464,8 +464,10 @@
                         <label class="rt-search"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" placeholder="Search name, username, email or terminal" data-table-search aria-label="Search timekeepers"></label>
                         <select class="form-select form-select-sm" data-table-filter="status" aria-label="Filter by status">
                             <option value="">All accounts</option>
+                            <option value="pending">Pending approval</option>
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
+                            <option value="rejected">Declined</option>
                             <option value="unassigned">No terminal</option>
                         </select>
                         <span class="rt-toolbar-count" data-table-count></span>

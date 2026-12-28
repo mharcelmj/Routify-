@@ -253,6 +253,19 @@ async function refreshNavBadges() {
         el.hidden = n === 0;
         el.textContent = String(n);
         el.title = `${a.pending_correction_requests || 0} pending corrections, ${a.active_delay_reports || 0} active delays`;
+
+        const pendingTk = Number(a.pending_timekeeper_approvals || 0);
+        const tkNavEl = document.getElementById('nav-count-terminals');
+        if (tkNavEl) {
+            tkNavEl.hidden = pendingTk === 0;
+            tkNavEl.textContent = String(pendingTk);
+            tkNavEl.title = `${pendingTk} pending timekeeper ${pendingTk === 1 ? 'registration' : 'registrations'}`;
+        }
+        const tkTabEl = document.getElementById('tk-pending-badge');
+        if (tkTabEl) {
+            tkTabEl.hidden = pendingTk === 0;
+            tkTabEl.textContent = String(pendingTk);
+        }
     } catch {
         // Badge is informational only.
     }

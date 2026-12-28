@@ -32,6 +32,10 @@ final class UserRepository
                 u.password_hash,
                 u.role,
                 u.is_active,
+                u.approval_status,
+                u.requested_terminal_id,
+                u.reviewed_by,
+                u.reviewed_at,
                 u.must_change_password,
                 u.last_login_at,
                 u.created_at,
@@ -41,12 +45,16 @@ final class UserRepository
                 t.id AS assigned_terminal_id,
                 t.code AS assigned_terminal_code,
                 t.name AS assigned_terminal_name,
-                t.location AS assigned_terminal_location
+                t.location AS assigned_terminal_location,
+                rt.code AS requested_terminal_code,
+                rt.name AS requested_terminal_name
             FROM public.users u
             LEFT JOIN public.timekeeper_assignments ta
                 ON ta.user_id = u.id AND ta.is_active = true
             LEFT JOIN public.terminals t
                 ON t.id = ta.terminal_id
+            LEFT JOIN public.terminals rt
+                ON rt.id = u.requested_terminal_id
             WHERE u.id = :id
             LIMIT 1
         SQL;
@@ -78,6 +86,10 @@ final class UserRepository
                 u.password_hash,
                 u.role,
                 u.is_active,
+                u.approval_status,
+                u.requested_terminal_id,
+                u.reviewed_by,
+                u.reviewed_at,
                 u.must_change_password,
                 u.last_login_at,
                 u.created_at,
@@ -87,12 +99,16 @@ final class UserRepository
                 t.id AS assigned_terminal_id,
                 t.code AS assigned_terminal_code,
                 t.name AS assigned_terminal_name,
-                t.location AS assigned_terminal_location
+                t.location AS assigned_terminal_location,
+                rt.code AS requested_terminal_code,
+                rt.name AS requested_terminal_name
             FROM public.users u
             LEFT JOIN public.timekeeper_assignments ta
                 ON ta.user_id = u.id AND ta.is_active = true
             LEFT JOIN public.terminals t
                 ON t.id = ta.terminal_id
+            LEFT JOIN public.terminals rt
+                ON rt.id = u.requested_terminal_id
             WHERE LOWER(TRIM(u.username)) = LOWER(TRIM(:identifier_u))
                OR LOWER(TRIM(u.email)) = LOWER(TRIM(:identifier_e))
             LIMIT 1
@@ -128,6 +144,10 @@ final class UserRepository
                 u.password_hash,
                 u.role,
                 u.is_active,
+                u.approval_status,
+                u.requested_terminal_id,
+                u.reviewed_by,
+                u.reviewed_at,
                 u.must_change_password,
                 u.last_login_at,
                 u.created_at,
@@ -137,12 +157,16 @@ final class UserRepository
                 t.id AS assigned_terminal_id,
                 t.code AS assigned_terminal_code,
                 t.name AS assigned_terminal_name,
-                t.location AS assigned_terminal_location
+                t.location AS assigned_terminal_location,
+                rt.code AS requested_terminal_code,
+                rt.name AS requested_terminal_name
             FROM public.users u
             LEFT JOIN public.timekeeper_assignments ta
                 ON ta.user_id = u.id AND ta.is_active = true
             LEFT JOIN public.terminals t
                 ON t.id = ta.terminal_id
+            LEFT JOIN public.terminals rt
+                ON rt.id = u.requested_terminal_id
             WHERE LOWER(TRIM(u.email)) = LOWER(TRIM(:email))
             LIMIT 1
         SQL;
@@ -158,6 +182,24 @@ final class UserRepository
         return $this->hydrateUser($row, false);
     }
 
+    public function usernameExists(string $username): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM public.users WHERE LOWER(TRIM(username)) = LOWER(TRIM(:username)) LIMIT 1'
+        );
+        $stmt->execute([':username' => $username]);
+        return $stmt->fetchColumn() !== false;
+    }
+
+    public function emailExists(string $email): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM public.users WHERE LOWER(TRIM(email)) = LOWER(TRIM(:email)) LIMIT 1'
+        );
+        $stmt->execute([':email' => $email]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     /**
      * Creates a new user account (admin or timekeeper).
      *
@@ -168,6 +210,8 @@ final class UserRepository
      *     password_hash: string,
      *     role: string,
      *     is_active?: bool,
+     *     approval_status?: string,
+     *     requested_terminal_id?: ?string,
      *     must_change_password?: bool
      * } $data
      * @return array<string, mixed>
@@ -182,6 +226,8 @@ final class UserRepository
                 password_hash,
                 role,
                 is_active,
+                approval_status,
+                requested_terminal_id,
                 must_change_password
             )
             VALUES (
@@ -191,6 +237,8 @@ final class UserRepository
                 :password_hash,
                 :role,
                 :is_active,
+                :approval_status,
+                :requested_terminal_id,
                 :must_change_password
             )
             RETURNING id
@@ -204,6 +252,8 @@ final class UserRepository
             ':password_hash' => $data['password_hash'],
             ':role' => $data['role'],
             ':is_active' => PgHelper::boolParam($data['is_active'] ?? true),
+            ':approval_status' => $data['approval_status'] ?? 'approved',
+            ':requested_terminal_id' => $data['requested_terminal_id'] ?? null,
             ':must_change_password' => PgHelper::boolParam($data['must_change_password'] ?? false),
         ]);
 
@@ -261,6 +311,32 @@ final class UserRepository
         return $stmt->rowCount() > 0;
     }
 
+    public function updateApprovalStatus(
+        string $id,
+        string $approvalStatus,
+        bool $isActive,
+        ?string $reviewedBy
+    ): bool {
+        $sql = <<<'SQL'
+            UPDATE public.users
+            SET approval_status = :approval_status,
+                is_active = :is_active,
+                reviewed_by = :reviewed_by,
+                reviewed_at = NOW()
+            WHERE id = :id
+        SQL;
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute([
+            ':id' => $id,
+            ':approval_status' => $approvalStatus,
+            ':is_active' => PgHelper::boolParam($isActive),
+            ':reviewed_by' => $reviewedBy,
+        ]);
+
+        return $stmt->rowCount() > 0;
+    }
+
     public function updatePassword(string $id, string $passwordHash, bool $mustChangePassword): bool
     {
         $sql = <<<'SQL'
@@ -307,6 +383,11 @@ final class UserRepository
             $params[':is_active'] = PgHelper::boolParam($filters['is_active']);
         }
 
+        if (!empty($filters['approval_status']) && in_array($filters['approval_status'], ['pending', 'approved', 'rejected'], true)) {
+            $where[] = 'u.approval_status = :approval_status';
+            $params[':approval_status'] = $filters['approval_status'];
+        }
+
         if (isset($filters['assigned']) && is_bool($filters['assigned'])) {
             $where[] = $filters['assigned'] ? 'ta.id IS NOT NULL' : 'ta.id IS NULL';
         }
@@ -317,7 +398,7 @@ final class UserRepository
         }
 
         if (!empty($filters['search'])) {
-            $where[] = "CONCAT_WS(' ', u.full_name, u.username, u.email, t.name) ILIKE :search ESCAPE '\\'";
+            $where[] = "CONCAT_WS(' ', u.full_name, u.username, u.email, t.name, rt.name) ILIKE :search ESCAPE '\\'";
             $params[':search'] = '%' . PgHelper::escapeLike($filters['search']) . '%';
         }
 
@@ -330,6 +411,8 @@ final class UserRepository
                 ON ta.user_id = u.id AND ta.is_active = true
             LEFT JOIN public.terminals t
                 ON t.id = ta.terminal_id
+            LEFT JOIN public.terminals rt
+                ON rt.id = u.requested_terminal_id
             WHERE {$whereSql}
         SQL;
 
@@ -345,6 +428,10 @@ final class UserRepository
                 u.email,
                 u.role,
                 u.is_active,
+                u.approval_status,
+                u.requested_terminal_id,
+                u.reviewed_by,
+                u.reviewed_at,
                 u.must_change_password,
                 u.last_login_at,
                 u.created_at,
@@ -354,14 +441,21 @@ final class UserRepository
                 t.id AS assigned_terminal_id,
                 t.code AS assigned_terminal_code,
                 t.name AS assigned_terminal_name,
-                t.location AS assigned_terminal_location
+                t.location AS assigned_terminal_location,
+                rt.code AS requested_terminal_code,
+                rt.name AS requested_terminal_name
             FROM public.users u
             LEFT JOIN public.timekeeper_assignments ta
                 ON ta.user_id = u.id AND ta.is_active = true
             LEFT JOIN public.terminals t
                 ON t.id = ta.terminal_id
+            LEFT JOIN public.terminals rt
+                ON rt.id = u.requested_terminal_id
             WHERE {$whereSql}
-            ORDER BY u.is_active DESC, LOWER(u.full_name) ASC
+            ORDER BY
+                CASE u.approval_status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END ASC,
+                u.is_active DESC,
+                u.created_at DESC
             LIMIT :limit OFFSET :offset
         SQL;
 
@@ -404,6 +498,15 @@ final class UserRepository
             ];
         }
 
+        $requestedTerminal = null;
+        if (!empty($row['requested_terminal_id']) && !empty($row['requested_terminal_name'])) {
+            $requestedTerminal = [
+                'id' => (string) $row['requested_terminal_id'],
+                'code' => (string) ($row['requested_terminal_code'] ?? ''),
+                'name' => (string) $row['requested_terminal_name'],
+            ];
+        }
+
         $user = [
             'id' => (string) $row['id'],
             'full_name' => (string) $row['full_name'],
@@ -411,6 +514,10 @@ final class UserRepository
             'email' => (string) $row['email'],
             'role' => (string) $row['role'],
             'is_active' => PgHelper::toBool($row['is_active']),
+            'approval_status' => (string) ($row['approval_status'] ?? 'approved'),
+            'requested_terminal' => $requestedTerminal,
+            'reviewed_by' => isset($row['reviewed_by']) && $row['reviewed_by'] !== null ? (string) $row['reviewed_by'] : null,
+            'reviewed_at' => isset($row['reviewed_at']) && $row['reviewed_at'] !== null ? (string) $row['reviewed_at'] : null,
             'must_change_password' => PgHelper::toBool($row['must_change_password']),
             'last_login_at' => $row['last_login_at'] !== null ? (string) $row['last_login_at'] : null,
             'created_at' => (string) $row['created_at'],
