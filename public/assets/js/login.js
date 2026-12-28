@@ -252,8 +252,9 @@ async function loadPublicTerminals() {
         const seen = new Map();
         for (const r of routes) {
             for (const s of r.stops || []) {
-                if (s.terminal_id && !seen.has(s.terminal_id)) {
-                    seen.set(s.terminal_id, { id: s.terminal_id, name: s.terminal_name, code: s.terminal_code });
+                const tid = s.terminal_id || '';
+                if (tid && !seen.has(tid)) {
+                    seen.set(tid, { id: tid, name: s.name || s.terminal_name || '', code: s.code || s.terminal_code || '' });
                 }
             }
         }

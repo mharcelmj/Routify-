@@ -56,6 +56,7 @@ final class CommuterTrackingFacade implements CommuterTrackingFacadeInterface
                 'destination_terminal' => $route['destination_terminal']['name'],
                 'stop_count' => $route['stop_count'],
                 'stops' => array_map(static fn(array $s): array => [
+                    'terminal_id' => $s['terminal_id'],
                     'sequence_order' => $s['sequence_order'],
                     'code' => $s['terminal_code'],
                     'name' => $s['terminal_name'],
