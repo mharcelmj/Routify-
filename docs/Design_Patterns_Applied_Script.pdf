@@ -1,0 +1,308 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R ] /Count 5 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 6721 >>
+stream
+q 0.118 0.227 0.373 rg 46.00 670.00 520.00 74.00 re f Q
+q 0.055 0.647 0.914 rg 46.00 670.00 520.00 4.00 re f Q
+BT /F2 8.50 Tf 0.490 0.830 0.990 rg 62.00 725.00 Td (ITPE 130  |  FINAL PROJECT DEFENSE SCRIPT  |  RUBRIC #2: DESIGN PATTERNS) Tj ET
+BT /F2 17.50 Tf 1.000 1.000 1.000 rg 62.00 704.00 Td (Where Our 4 Design Patterns Are Applied) Tj ET
+BT /F1 9.80 Tf 0.890 0.910 0.940 rg 62.00 686.00 Td (Routify -- Davao-Mati Bus Tracking & Dispatch Management System \(Simple Spoken Guide\)) Tj ET
+BT /F2 13.00 Tf 0.118 0.227 0.373 rg 46.00 640.00 Td (Opening Script) Tj ET
+q 0.118 0.227 0.373 rg 46.00 632.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 485.10 520.00 138.90 re B Q
+q 0.145 0.388 0.922 rg 46.00 485.10 4.00 138.90 re f Q
+BT /F2 8.50 Tf 0.114 0.306 0.847 rg 60.00 606.00 Td (READ ALOUD -- INTRODUCTION) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 591.00 Td ("Good day, everyone. Our system, Routify, solves a direct problem for commuters traveling) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 576.80 Td (between Mati and Davao: commuters often do not know the bus schedule or when a bus will arrive) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 562.60 Td (at their terminal.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 542.90 Td ("To keep our backend clean, safe, and easy to maintain, we applied four real design patterns) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 528.70 Td (directly inside our PHP code -- two Behavioral patterns \(Observer and State\) and two) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 514.50 Td (Structural patterns \(Decorator and Facade\). Let me show you where each pattern works in our) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 500.30 Td (live system and in our files.") Tj ET
+BT /F2 13.00 Tf 0.118 0.227 0.373 rg 46.00 460.10 Td (At-a-Glance Overview Table) Tj ET
+q 0.118 0.227 0.373 rg 46.00 452.10 520.00 1.40 re f Q
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 46.00 422.10 82.00 22.00 re B Q
+BT /F2 8.80 Tf 1.000 1.000 1.000 rg 52.00 429.60 Td (Pattern) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 128.00 422.10 68.00 22.00 re B Q
+BT /F2 8.80 Tf 1.000 1.000 1.000 rg 134.00 429.60 Td (Category) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 196.00 422.10 175.00 22.00 re B Q
+BT /F2 8.80 Tf 1.000 1.000 1.000 rg 202.00 429.60 Td (Live Website Area) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 371.00 422.10 195.00 22.00 re B Q
+BT /F2 8.80 Tf 1.000 1.000 1.000 rg 377.00 429.60 Td (Core Folder & Active Wiring) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 46.00 375.60 82.00 46.50 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 407.60 Td (1. Observer) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 128.00 375.60 68.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 134.00 407.60 Td (Behavioral) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 196.00 375.60 175.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 407.60 Td (Timekeeper tracking/delays & Admin) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 396.10 Td (corrections -> updates Commuter) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 384.60 Td (Screen + Audit Logs) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 371.00 375.60 195.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 407.60 Td (src/Patterns/Observer/ \(5 files\). Wired) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 396.10 Td (in index.php; called in 5 services via) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 384.60 Td (->notify\(\).) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 46.00 329.10 82.00 46.50 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 361.10 Td (2. State) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 128.00 329.10 68.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 134.00 361.10 Td (Behavioral) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 196.00 329.10 175.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 361.10 Td (Timekeeper Dashboard & Admin Trips /) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 349.60 Td (Tracking Monitor status badges &) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 338.10 Td (locks) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 371.00 329.10 195.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 361.10 Td (src/Patterns/State/ \(11 files\). Executed) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 349.60 Td (in TrackingService, DelayReportService,) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 338.10 Td (TripService.) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 46.00 282.60 82.00 46.50 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 314.60 Td (3. Decorator) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 128.00 282.60 68.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 134.00 314.60 Td (Structural) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 196.00 282.60 175.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 314.60 Td (Public Commuter Trip Timeline ETAs) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 303.10 Td (when a trip has an active delay) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 371.00 282.60 195.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 314.60 Td (src/Patterns/Decorator/ \(4 files\). Wired) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 303.10 Td (in index.php; wrapped in) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 291.60 Td (PublicTrackingObserver & EtaCalculator.) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 46.00 236.10 82.00 46.50 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 268.10 Td (4. Facade) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 128.00 236.10 68.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 134.00 268.10 Td (Structural) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 196.00 236.10 175.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 268.10 Td (Entire Public Commuter Page) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 256.60 Td (\(index.html\) -- config, routes, live) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 202.00 245.10 Td (trips, details) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 371.00 236.10 195.00 46.50 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 268.10 Td (src/Patterns/Facade/ \(2 files\). Wired in) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 256.60 Td (index.php; used by) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 377.00 245.10 Td (PublicTrackingController.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 26.0 Td (Routify -- Davao-Mati Bus Tracking System \(ITPE 130\)  |  Page 1 of 5) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 4484 >>
+stream
+BT /F2 13.00 Tf 0.118 0.227 0.373 rg 46.00 728.00 Td (1. Observer Pattern) Tj ET
+q 0.860 0.920 0.990 rg 496.00 724.00 70.00 15.00 re f Q
+BT /F2 8.00 Tf 0.110 0.310 0.850 rg 503.00 728.50 Td (BEHAVIORAL) Tj ET
+q 0.118 0.227 0.373 rg 46.00 720.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 505.30 520.00 206.70 re B Q
+q 0.145 0.388 0.922 rg 46.00 505.30 4.00 206.70 re f Q
+BT /F2 8.50 Tf 0.114 0.306 0.847 rg 60.00 694.00 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 679.00 Td ("First is the Observer Pattern. Its job is to send one single notice whenever a bus tracking) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 664.80 Td (event happens, so two separate parts of the system can react at the same time automatically.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 645.10 Td ("On the live website, you see this whenever a Timekeeper records a bus Arrival, records a) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 630.90 Td (Departure, undoes a checkpoint entry, or reports and resolves a delay -- and also when an) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 616.70 Td (Admin approves a time correction or cancels a trip.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 597.00 Td ("The moment that single action happens, two things update at once: first, the Public Commuter) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 582.80 Td (Page updates the bus status and arrival times live without refreshing; second, the Admin Audit) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 568.60 Td (Logs page automatically saves a permanent record of who made the change, what changed, and) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 554.40 Td (when it happened.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 534.70 Td ("In our code, this keeps our tracking services clean because they only call notify\(\) once, and) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 520.50 Td (each observer handles its own job separately.") Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 210.30 520.00 286.00 re B Q
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 479.30 Td (WHERE IT HAPPENS ON THE WEBSITE) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 466.80 Td (- Timekeeper Dashboard: Recording Arrival/Departure, undoing a record, or reporting/resolving a) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 453.80 Td (  delay.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 438.30 Td (- Admin Dashboard: Approving time corrections or cancelling trips.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 422.80 Td (- Live Result: Updates both the Public Commuter Screen \(via Supabase Realtime\) and Admin -> Audit) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 409.80 Td (  Logs at the same time.) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 388.30 Td (PATTERN FILES \(SRC/PATTERNS/OBSERVER/ -- 5 FILES\)) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 375.80 Td (- TrackingEvent.php -- Holds the details of what happened \(event type, trip ID, summary, user, old) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 362.80 Td (  values, new values\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 347.30 Td (- TrackingObserverInterface.php -- Requires every listener to have getName\(\) and update\(\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 331.80 Td (- TrackingSubject.php -- Stores attached listeners and calls update\(\) on all of them inside notify\(\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 316.30 Td (- PublicTrackingObserver.php -- Recalculates checkpoint ETAs and updates public_tracking_feed for) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 303.30 Td (  commuters.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 287.80 Td (- AdminDashboardObserver.php -- Writes the permanent audit record into activity_logs for admins.) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 266.30 Td (WHERE IT IS CONNECTED AND EXECUTED) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 253.80 Td (- Attached at startup in public/api/index.php \(lines 133-145\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 238.30 Td (- Triggered via ->notify\(\) in TrackingService.php, DelayReportService.php, CorrectionService.php,) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 225.30 Td (  TripService.php, and DailyScheduleService.php.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 26.0 Td (Routify -- Davao-Mati Bus Tracking System \(ITPE 130\)  |  Page 2 of 5) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 4753 >>
+stream
+BT /F2 13.00 Tf 0.118 0.227 0.373 rg 46.00 728.00 Td (2. State Pattern) Tj ET
+q 0.860 0.920 0.990 rg 496.00 724.00 70.00 15.00 re f Q
+BT /F2 8.00 Tf 0.110 0.310 0.850 rg 503.00 728.50 Td (BEHAVIORAL) Tj ET
+q 0.118 0.227 0.373 rg 46.00 720.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 525.00 520.00 187.00 re B Q
+q 0.145 0.388 0.922 rg 46.00 525.00 4.00 187.00 re f Q
+BT /F2 8.50 Tf 0.114 0.306 0.847 rg 60.00 694.00 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 679.00 Td ("Second is the State Pattern. In Routify, every bus trip moves through clear stages:) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 664.80 Td (Scheduled, Departed, Arrived, In Transit, and Completed -- plus Delayed and Cancelled.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 645.10 Td ("Instead of writing long, messy if-else checks everywhere, each trip status has its own PHP) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 630.90 Td (class that knows which actions are allowed and what the next status should be. If someone) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 616.70 Td (tries an action that is not allowed for the trip's current status, the system blocks it and) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 602.50 Td (returns an error.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 582.80 Td ("On the live website, you see this on the Timekeeper Dashboard and the Admin Trips and) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 568.60 Td (Tracking Monitor pages. It controls every status badge as the bus passes checkpoints, lets) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 554.40 Td (active trips switch to Delayed and resume when resolved, and permanently locks Completed and) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 540.20 Td (Cancelled trips so no more departures, arrivals, or delays can be recorded on them.") Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 204.00 520.00 312.00 re B Q
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 499.00 Td (WHERE IT HAPPENS ON THE WEBSITE) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 486.50 Td (- Timekeeper Dashboard & Admin -> Trips / Tracking Monitor: Controls status transitions \(Scheduled ->) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 473.50 Td (  Departed -> Arrived -> In Transit -> Completed, plus Delayed and Cancelled\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 458.00 Td (- Safety Blocking: Prevents invalid moves, such as recording a new departure or delay on a trip that) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 445.00 Td (  is already Completed or Cancelled.) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 423.50 Td (PATTERN FILES \(SRC/PATTERNS/STATE/ -- 11 FILES\)) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 411.00 Td (- TripStateInterface.php -- Lists all permission checks \(can...\) and transitions \(on...\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 395.50 Td (- AbstractTripState.php -- Rejects disallowed actions by default \(HTTP 409 Conflict\) while allowing) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 382.50 Td (  delays and cancellations on active trips.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 367.00 Td (- TripStateContext.php -- Holds the trip's current state object and moves it to the next valid state.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 351.50 Td (- TripStateFactory.php -- Converts the database status text into its matching PHP state class.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 336.00 Td (- 7 Concrete States: ScheduledState, DepartedState, ArrivedState, InTransitState, DelayedState,) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 323.00 Td (  CompletedState, and CancelledState.) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 301.50 Td (WHERE IT IS CONNECTED AND EXECUTED) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 289.00 Td (- TrackingService.php \(lines 172-182 & 337-345\) -- Checks locked states and transitions origin) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 276.00 Td (  departures, arrivals, and intermediate departures.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 260.50 Td (- DelayReportService.php \(lines 100-103 & 202-205\) -- Switches active trips to delayed and restores) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 247.50 Td (  their operational status when resolved.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 232.00 Td (- TripService.php \(lines 387-390\) -- Switches active trips to cancelled and blocks cancelling) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 219.00 Td (  finished trips.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 26.0 Td (Routify -- Davao-Mati Bus Tracking System \(ITPE 130\)  |  Page 3 of 5) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 4131 >>
+stream
+BT /F2 13.00 Tf 0.118 0.227 0.373 rg 46.00 728.00 Td (3. Decorator Pattern) Tj ET
+q 0.820 0.980 0.900 rg 496.00 724.00 70.00 15.00 re f Q
+BT /F2 8.00 Tf 0.020 0.470 0.340 rg 503.00 728.50 Td (STRUCTURAL) Tj ET
+q 0.118 0.227 0.373 rg 46.00 720.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 525.00 520.00 187.00 re B Q
+q 0.145 0.388 0.922 rg 46.00 525.00 4.00 187.00 re f Q
+BT /F2 8.50 Tf 0.114 0.306 0.847 rg 60.00 694.00 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 679.00 Td ("Third is our first Structural pattern: the Decorator Pattern. Its job is to add active delay) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 664.80 Td (minutes on top of our normal arrival-time calculation without changing the base calculator) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 650.60 Td (code.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 630.90 Td ("On the live website, you see this on the Public Commuter Page inside the Trip Timeline) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 616.70 Td (arrival times. On normal trips, the base calculator adds up the admin-configured travel) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 602.50 Td (minutes between terminals and never invents missing durations.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 582.80 Td ("When a Timekeeper or Admin reports an active delay on a trip, our code wraps the base) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 568.60 Td (calculator inside DelayAdjustedEtaDecorator. It lets the base calculator compute the normal) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 554.40 Td (arrival times first, and then shifts only the remaining upcoming terminals forward by the) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 540.20 Td (delay minutes -- leaving already-passed checkpoints untouched.") Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 263.50 520.00 252.50 re B Q
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 499.00 Td (WHERE IT HAPPENS ON THE WEBSITE) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 486.50 Td (- Public Commuter Page -> Trip Timeline ETAs: Shows baseline arrival times on normal trips, and) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 473.50 Td (  automatically shifts all upcoming terminal ETAs later whenever a trip has an active reported delay.) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 452.00 Td (PATTERN FILES \(SRC/PATTERNS/DECORATOR/ -- 4 FILES\)) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 439.50 Td (- EtaCalculatorInterface.php -- Defines calculateExpectedArrival\(\) and buildEtaSnapshot\(\) shared by) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 426.50 Td (  both the base calculator and decorators.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 411.00 Td (- BaseSegmentEtaCalculator.php -- Computes baseline checkpoint ETAs strictly from admin-configured) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 398.00 Td (  segment travel minutes.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 382.50 Td (- AbstractEtaDecorator.php -- Base wrapper class that holds another EtaCalculatorInterface and) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 369.50 Td (  forwards calls to it.) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 354.00 Td (- DelayAdjustedEtaDecorator.php -- Wraps the base calculator and shifts only upcoming stops forward) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 341.00 Td (  by the active delay minutes.) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 319.50 Td (WHERE IT IS CONNECTED AND EXECUTED) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 307.00 Td (- Base calculator is created in public/api/index.php \(lines 130-142\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 291.50 Td (- Dynamically wrapped at runtime inside PublicTrackingObserver.php \(lines 74-86\) and) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 278.50 Td (  EtaCalculator.php \(lines 37-48\) whenever active delay minutes are greater than zero.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 26.0 Td (Routify -- Davao-Mati Bus Tracking System \(ITPE 130\)  |  Page 4 of 5) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 4903 >>
+stream
+BT /F2 13.00 Tf 0.118 0.227 0.373 rg 46.00 728.00 Td (4. Facade Pattern) Tj ET
+q 0.820 0.980 0.900 rg 496.00 724.00 70.00 15.00 re f Q
+BT /F2 8.00 Tf 0.020 0.470 0.340 rg 503.00 728.50 Td (STRUCTURAL) Tj ET
+q 0.118 0.227 0.373 rg 46.00 720.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 539.20 520.00 172.80 re B Q
+q 0.145 0.388 0.922 rg 46.00 539.20 4.00 172.80 re f Q
+BT /F2 8.50 Tf 0.114 0.306 0.847 rg 60.00 694.00 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 679.00 Td ("Fourth is our second Structural pattern: the Facade Pattern. Its job is to give our public) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 664.80 Td (commuter endpoints one simple entry point instead of making the controller talk directly to) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 650.60 Td (multiple internal classes.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 630.90 Td ("On the live website, this powers the entire Public Commuter Page \(index.html\), which works) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 616.70 Td (with no login required. Behind the scenes, one single class -- CommuterTrackingFacade --) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 602.50 Td (gathers data from four separate subsystems: the public tracking feed, the routes and 11) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 588.30 Td (checkpoints, published announcements, and safe public configuration settings.") Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 568.60 Td ("It also works as a security wall: because it only exposes four read-only public methods, no) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 554.40 Td (private admin, timekeeper, driver, or database secret data can ever leak to public commuters.") Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 308.70 520.00 221.50 re B Q
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 513.20 Td (WHERE IT HAPPENS ON THE WEBSITE) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 500.70 Td (- Entire Public Commuter Page \(index.html -- no login required\): Loads map and realtime settings) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 487.70 Td (  \(/api/v1/public/config\), active routes and 11 checkpoints \(/api/v1/public/routes\), live bus list) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 474.70 Td (  with filters \(/api/v1/public/trips\), and full trip details with delays and announcements) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 461.70 Td (  \(/api/v1/public/trips/{identifier}\).) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 440.20 Td (PATTERN FILES \(SRC/PATTERNS/FACADE/ -- 2 FILES\)) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 427.70 Td (- CommuterTrackingFacadeInterface.php -- Defines the 4 read-only public methods: getPublicConfig\(\),) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 414.70 Td (  getPublicRoutes\(\), listLiveTrips\(\), and getTripDetails\(\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 399.20 Td (- CommuterTrackingFacade.php -- Coordinates PublicTrackingFeedRepository, RouteRepository,) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 386.20 Td (  AnnouncementRepository, and safe Env settings into one commuter-safe API.) Tj ET
+BT /F2 8.50 Tf 0.012 0.412 0.631 rg 58.00 364.70 Td (WHERE IT IS CONNECTED AND EXECUTED) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 352.20 Td (- Created and wired in public/api/index.php \(lines 217-221 & line 257\).) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 336.70 Td (- Used directly by PublicTrackingController.php \(lines 20-77\), which only depends on) Tj ET
+BT /F1 9.40 Tf 0.118 0.161 0.231 rg 62.00 323.70 Td (  CommuterTrackingFacadeInterface.) Tj ET
+BT /F2 13.00 Tf 0.118 0.227 0.373 rg 46.00 282.70 Td (Closing Script) Tj ET
+q 0.118 0.227 0.373 rg 46.00 274.70 520.00 1.40 re f Q
+q 0.925 0.992 0.961 rg 0.655 0.953 0.816 RG 0.70 w 46.00 161.70 520.00 105.00 re B Q
+q 0.020 0.588 0.412 rg 46.00 161.70 4.00 105.00 re f Q
+BT /F2 8.50 Tf 0.016 0.471 0.341 rg 60.00 248.70 Td (READ ALOUD -- CLOSING SUMMARY) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 233.70 Td ("To summarize: our Facade Pattern powers the public commuter screen safely; our State Pattern) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 219.50 Td (controls valid bus status changes and blocks illegal moves; our Observer Pattern updates both) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 205.30 Td (commuters and admin audit logs from one event; and our Decorator Pattern adjusts upcoming) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 191.10 Td (arrival times whenever a delay is active. All four patterns are actively wired and running in) Tj ET
+BT /F1 10.00 Tf 0.060 0.090 0.160 rg 60.00 176.90 Td (our live Routify system. Thank you!") Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 26.0 Td (Routify -- Davao-Mati Bus Tracking System \(ITPE 130\)  |  Page 5 of 5) Tj ET
+endstream
+endobj
+xref
+0 16
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000144 00000 n 
+0000000241 00000 n 
+0000000343 00000 n 
+0000000438 00000 n 
+0000000584 00000 n 
+0000007356 00000 n 
+0000007502 00000 n 
+0000012037 00000 n 
+0000012185 00000 n 
+0000016990 00000 n 
+0000017138 00000 n 
+0000021321 00000 n 
+0000021469 00000 n 
+trailer
+<< /Size 16 /Root 1 0 R >>
+startxref
+26424
+%%EOF

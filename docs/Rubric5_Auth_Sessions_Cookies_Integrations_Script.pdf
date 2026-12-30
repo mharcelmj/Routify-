@@ -1,0 +1,339 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 6 0 R 8 0 R 10 0 R 12 0 R 14 0 R ] /Count 5 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 5239 >>
+stream
+q 0.118 0.227 0.373 rg 46.00 672.00 520.00 74.00 re f Q
+q 0.055 0.647 0.914 rg 46.00 672.00 520.00 4.00 re f Q
+BT /F2 8.20 Tf 0.490 0.830 0.990 rg 62.00 727.00 Td (ITPE 130  |  RUBRIC #5 \(15 PTS\) + BONUS SESSIONS \(5 PTS\) + BONUS COOKIES \(5 PTS\) = 25 PTS) Tj ET
+BT /F2 15.80 Tf 1.000 1.000 1.000 rg 62.00 706.00 Td (Authentication, Sessions, Cookies & Integrations Script) Tj ET
+BT /F1 9.40 Tf 0.890 0.910 0.940 rg 62.00 688.00 Td (Routify -- Davao-Mati Bus Tracking & Dispatch Management System \(Simple Spoken Guide\)) Tj ET
+BT /F2 12.40 Tf 0.118 0.227 0.373 rg 46.00 646.00 Td (Opening Script) Tj ET
+q 0.820 0.980 0.900 rg 471.00 642.50 95.00 14.50 re f Q
+BT /F2 7.90 Tf 0.020 0.470 0.340 rg 478.00 646.80 Td (25 POINTS TOTAL) Tj ET
+q 0.118 0.227 0.373 rg 46.00 639.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 531.00 520.00 102.00 re B Q
+q 0.145 0.388 0.922 rg 46.00 531.00 4.00 102.00 re f Q
+BT /F2 8.20 Tf 0.114 0.306 0.847 rg 59.00 617.00 Td (READ ALOUD -- INTRODUCTION) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 603.50 Td ("Good day, everyone. I will present Rubric #5: Authentication and External Integrations, along) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 590.00 Td (with both bonus requirements: PHP Sessions and PHP Cookies.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 572.00 Td ("In Routify, commuters do not need an account to view bus schedules and arrival times. Only) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 558.50 Td (authorized staff -- Admins and Timekeepers -- sign in. We built custom PHP authentication,) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 545.00 Td (hardened PHP Sessions, secure PHP Cookies, and four real external service integrations.") Tj ET
+BT /F2 12.40 Tf 0.118 0.227 0.373 rg 46.00 508.50 Td (1. Authentication \(Login, Hashing & Brute-Force Protection\)) Tj ET
+q 0.860 0.920 0.990 rg 476.40 505.00 89.60 14.50 re f Q
+BT /F2 7.90 Tf 0.110 0.310 0.850 rg 483.40 509.30 Td (PART OF 15 PTS) Tj ET
+q 0.118 0.227 0.373 rg 46.00 501.50 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 335.00 520.00 160.50 re B Q
+q 0.145 0.388 0.922 rg 46.00 335.00 4.00 160.50 re f Q
+BT /F2 8.20 Tf 0.114 0.306 0.847 rg 59.00 479.50 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 466.00 Td ("Our staff login flow uses five files: login.html and login.js on the frontend,) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 452.50 Td (AuthController.php and AuthService.php on the backend, and scripts/create_admin.php to create the) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 439.00 Td (initial admin account safely from the command line.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 421.00 Td ("When a staff member signs in using their username or email and password, AuthService checks the) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 407.50 Td (password against the stored bcrypt hash using PHP's password_verify\(\). Passwords are never saved) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 394.00 Td (in plain text -- they are hashed using password_hash\(..., PASSWORD_DEFAULT\).") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 376.00 Td ("We also added real security protections: after 5 wrong password attempts, the account locks for) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 362.50 Td (15 minutes to stop brute-force attacks; deactivated accounts are blocked; and every login, failed) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 349.00 Td (login, password change, and logout is recorded in activity_logs.") Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 164.20 520.00 162.30 re B Q
+BT /F2 8.30 Tf 0.012 0.412 0.631 rg 57.00 311.00 Td (FILES TO SHOW FOR AUTHENTICATION) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 299.00 Td (- public/login.html & public/assets/js/login.js -- Staff sign-in form with "Remember my username") Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 286.40 Td (  checkbox; sends POST /api/v1/auth/login and redirects Admin to admin.html or Timekeeper to) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 273.80 Td (  timekeeper.html.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 259.00 Td (- src/Controllers/AuthController.php -- Validates login fields, handles login, logout, /auth/me,) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 246.40 Td (  /auth/csrf, and password changes.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 231.60 Td (- src/Services/AuthService.php -- Verifies passwords with password_verify\(\), blocks after 5 failed) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 219.00 Td (  attempts for 15 minutes \(MAX_FAILED_LOGINS = 5, LOCKOUT_MINUTES = 15\), equalizes timing with) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 206.40 Td (  DUMMY_HASH, and logs auth events.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 191.60 Td (- scripts/create_admin.php -- CLI script that creates/updates the Admin account with password_hash\(\)) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 179.00 Td (  directly in Supabase PostgreSQL.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Rubric #5: Auth, Sessions, Cookies & Integrations \(ITPE 130\)  |  Page 1 of 5) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 5050 >>
+stream
+BT /F2 12.40 Tf 0.118 0.227 0.373 rg 46.00 732.00 Td (2. Bonus #1: PHP Sessions \(SessionManager.php\)) Tj ET
+q 0.820 0.980 0.900 rg 487.20 728.50 78.80 14.50 re f Q
+BT /F2 7.90 Tf 0.020 0.470 0.340 rg 494.20 732.80 Td (BONUS: 5 PTS) Tj ET
+q 0.118 0.227 0.373 rg 46.00 725.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 540.50 520.00 178.50 re B Q
+q 0.145 0.388 0.922 rg 46.00 540.50 4.00 178.50 re f Q
+BT /F2 8.20 Tf 0.114 0.306 0.847 rg 59.00 703.00 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 689.50 Td ("Next is our first bonus requirement: PHP Sessions, handled by src/Auth/SessionManager.php.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 671.50 Td ("When a staff member logs in, SessionManager calls session_start\(\) with strict cookie settings,) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 658.00 Td (then immediately calls session_regenerate_id\(true\) to create a brand-new session ID and prevent) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 644.50 Td (session fixation attacks.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 626.50 Td ("It stores the user's ID, role, login timestamp, last activity timestamp, and a random) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 613.00 Td (64-character CSRF token inside PHP's $_SESSION superglobal.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 595.00 Td ("On every request, enforceExpiryAndRotation\(\) checks two automatic time limits: an idle timeout) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 581.50 Td (of 30 minutes \(1800 seconds\) and an absolute maximum lifetime of 8 hours \(28800 seconds\). It also) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 568.00 Td (rotates the session ID every 15 minutes. When the user clicks Logout, SessionManager::destroy\(\)) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 554.50 Td (clears $_SESSION, expires the DMBTS_SESSID cookie, and calls session_destroy\(\).") Tj ET
+q 0.945 0.961 0.976 rg 0.796 0.835 0.882 RG 0.60 w 46.00 295.00 520.00 237.00 re B Q
+q 0.200 0.255 0.333 rg 46.00 295.00 3.00 237.00 re f Q
+BT /F2 8.10 Tf 0.278 0.333 0.412 rg 58.00 517.00 Td (src/Auth/SessionManager.php \(Key Lines: 43-80 & 149-176\)) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 504.50 Td (session_name\('DMBTS_SESSID'\);) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 493.50 Td (session_set_cookie_params\([) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 482.50 Td (    'lifetime' => 0, 'path' => '/', 'secure' => $cookieSecure,) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 471.50 Td (    'httponly' => true, 'samesite' => 'Lax') Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 460.50 Td (]\);) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 449.50 Td (session_start\(\);) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 438.50 Td () Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 427.50 Td (// On login: rotate ID to prevent session fixation & store in $_SESSION) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 416.50 Td (session_regenerate_id\(true\);) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 405.50 Td ($_SESSION = [) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 394.50 Td (    'auth_user_id' => $userId, 'auth_user_role' => $role,) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 383.50 Td (    'auth_created_at' => $now, 'auth_last_activity' => $now,) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 372.50 Td (    'csrf_token' => bin2hex\(random_bytes\(32\)\),) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 361.50 Td (];) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 350.50 Td () Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 339.50 Td (// On logout: wipe $_SESSION, expire cookie, and call session_destroy\(\)) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 328.50 Td ($_SESSION = [];) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 317.50 Td (setcookie\(session_name\(\), '', ['expires' => time\(\) - 42000, 'httponly' => true, 'samesite' => 'Lax']\);) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 306.50 Td (session_destroy\(\);) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 189.40 520.00 97.10 re B Q
+BT /F2 8.30 Tf 0.012 0.412 0.631 rg 57.00 271.00 Td (SESSION SECURITY FEATURES TO MENTION) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 259.00 Td (- Strict Session Mode: session.use_strict_mode = 1, session.use_only_cookies = 1,) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 246.40 Td (  session.cookie_httponly = 1.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 231.60 Td (- Automatic Timeouts: 30-minute idle expiry + 8-hour absolute expiry + 15-minute session ID rotation.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 216.80 Td (- CSRF Protection: Every POST, PUT, PATCH, and DELETE validates X-CSRF-Token against) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 204.20 Td (  $_SESSION["csrf_token"] using hash_equals\(\).) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Rubric #5: Auth, Sessions, Cookies & Integrations \(ITPE 130\)  |  Page 2 of 5) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 6773 >>
+stream
+BT /F2 12.40 Tf 0.118 0.227 0.373 rg 46.00 732.00 Td (3. Bonus #2: PHP Cookies \(RememberedUserCookie.php\)) Tj ET
+q 0.820 0.980 0.900 rg 487.20 728.50 78.80 14.50 re f Q
+BT /F2 7.90 Tf 0.020 0.470 0.340 rg 494.20 732.80 Td (BONUS: 5 PTS) Tj ET
+q 0.118 0.227 0.373 rg 46.00 725.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 500.00 520.00 219.00 re B Q
+q 0.145 0.388 0.922 rg 46.00 500.00 4.00 219.00 re f Q
+BT /F2 8.20 Tf 0.114 0.306 0.847 rg 59.00 703.00 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 689.50 Td ("Next is our second bonus requirement: PHP Cookies. Routify uses two real, hardened PHP cookies) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 676.00 Td (that work together.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 658.00 Td ("First is DMBTS_SESSID, our authentication session cookie created by SessionManager with) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 644.50 Td (HttpOnly, SameSite=Lax, and Secure flags on HTTPS.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 626.50 Td ("Second is routify_remember_user, a 30-day preference cookie managed by) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 613.00 Td (src/Auth/RememberedUserCookie.php. When a Timekeeper or Admin checks 'Remember my username' on) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 599.50 Td (the login page, AuthController calls RememberedUserCookie::remember\(\), which saves ONLY the) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 586.00 Td (username -- never a password and never a session ID -- using PHP's setcookie\(\) with HttpOnly) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 572.50 Td (enabled.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 554.50 Td ("Next time they visit login.html, GET /api/v1/auth/csrf calls RememberedUserCookie::read\(\), which) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 541.00 Td (reads $_COOKIE['routify_remember_user'], checks it against a strict regex to block tampered) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 527.50 Td (values, and pre-fills the username box automatically. If they uncheck it,) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 514.00 Td (RememberedUserCookie::forget\(\) deletes the cookie immediately.") Tj ET
+q 0.945 0.961 0.976 rg 0.796 0.835 0.882 RG 0.60 w 46.00 287.50 520.00 204.00 re B Q
+q 0.200 0.255 0.333 rg 46.00 287.50 3.00 204.00 re f Q
+BT /F2 8.10 Tf 0.278 0.333 0.412 rg 58.00 476.50 Td (src/Auth/RememberedUserCookie.php \(Lines 15-69\)) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 464.00 Td (final class RememberedUserCookie {) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 453.00 Td (    public const NAME = 'routify_remember_user';) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 442.00 Td (    private const LIFETIME_DAYS = 30;) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 431.00 Td () Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 420.00 Td (    public static function remember\(string $username\): void {) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 409.00 Td (        self::write\($username, time\(\) + self::LIFETIME_DAYS * 86400\);) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 398.00 Td (    }) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 387.00 Td (    public static function read\(\): ?string {) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 376.00 Td (        $value = $_COOKIE[self::NAME] ?? null;) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 365.00 Td (        return \(is_string\($value\) && self::isValidUsername\($value\)\) ? $value : null;) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 354.00 Td (    }) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 343.00 Td (    // Inside write\(\): setcookie\(self::NAME, $value, [) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 332.00 Td (    //   'expires' => $expires, 'path' => '/', 'secure' => $https,) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 321.00 Td (    //   'httponly' => true, 'samesite' => 'Lax') Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 310.00 Td (    // ]\);) Tj ET
+BT /F3 8.00 Tf 0.060 0.090 0.160 rg 58.00 299.00 Td (}) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 46.00 258.00 114.00 21.00 re B Q
+BT /F2 8.50 Tf 1.000 1.000 1.000 rg 52.00 265.00 Td (Cookie Name) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 160.00 258.00 122.00 21.00 re B Q
+BT /F2 8.50 Tf 1.000 1.000 1.000 rg 166.00 265.00 Td (Managed By) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 282.00 258.00 96.00 21.00 re B Q
+BT /F2 8.50 Tf 1.000 1.000 1.000 rg 288.00 265.00 Td (Lifetime) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 378.00 258.00 188.00 21.00 re B Q
+BT /F2 8.50 Tf 1.000 1.000 1.000 rg 384.00 265.00 Td (Security Flags & Purpose) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 46.00 213.10 114.00 44.90 re B Q
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 244.30 Td (DMBTS_SESSID) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 160.00 213.10 122.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 166.00 244.30 Td (SessionManager.php) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 282.00 213.10 96.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 288.00 244.30 Td (Session \(idle 30m /) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 288.00 233.00 Td (max 8h\)) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 378.00 213.10 188.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 384.00 244.30 Td (HttpOnly, SameSite=Lax, Secure \(HTTPS\).) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 384.00 233.00 Td (Carries the PHP session ID; destroyed) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 384.00 221.70 Td (on logout.) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 46.00 168.20 114.00 44.90 re B Q
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 199.40 Td (routify_remember_user) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 160.00 168.20 122.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 166.00 199.40 Td (RememberedUserCookie.php) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 282.00 168.20 96.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 288.00 199.40 Td (30 days via) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 288.00 188.10 Td (setcookie\(\)) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 378.00 168.20 188.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 384.00 199.40 Td (HttpOnly, SameSite=Lax, Secure \(HTTPS\).) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 384.00 188.10 Td (Stores ONLY the remembered username;) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 384.00 176.80 Td (read via $_COOKIE in /auth/csrf.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Rubric #5: Auth, Sessions, Cookies & Integrations \(ITPE 130\)  |  Page 3 of 5) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 13 0 R >>
+endobj
+13 0 obj
+<< /Length 4803 >>
+stream
+BT /F2 12.40 Tf 0.118 0.227 0.373 rg 46.00 732.00 Td (4. External Service Integrations \(4 Live Services\)) Tj ET
+q 0.860 0.920 0.990 rg 476.40 728.50 89.60 14.50 re f Q
+BT /F2 7.90 Tf 0.110 0.310 0.850 rg 483.40 732.80 Td (PART OF 15 PTS) Tj ET
+q 0.118 0.227 0.373 rg 46.00 725.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 495.50 520.00 223.50 re B Q
+q 0.145 0.388 0.922 rg 46.00 495.50 4.00 223.50 re f Q
+BT /F2 8.20 Tf 0.114 0.306 0.847 rg 59.00 703.00 Td (READ ALOUD -- SPOKEN EXPLANATION) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 689.50 Td ("For External Service Integrations, Routify connects four real external services directly into) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 676.00 Td (our working system:") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 658.00 Td ("First, Supabase PostgreSQL in src/Config/Database.php stores all 18 tables securely over SSL) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 644.50 Td (using PDO pdo_pgsql and real prepared statements.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 626.50 Td ("Second, Supabase Realtime in public/assets/js/realtime.js subscribes strictly to) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 613.00 Td (public.public_tracking_feed using only our publishable key from /api/v1/public/config. Whenever a) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 599.50 Td (timekeeper updates a bus, every commuter's screen updates live without refreshing.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 581.50 Td ("Third, Leaflet with MapTiler and OpenStreetMap in public/assets/js/corridor-map.js draws all 11) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 568.00 Td (Davao-Mati terminals on an interactive map, with automatic fallback to OpenStreetMap tiles if) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 554.50 Td (MapTiler ever fails.") Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 536.50 Td ("Fourth, Render Cloud Hosting via our Dockerfile packages PHP 8.3, Apache, and pdo_pgsql and) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 523.00 Td (serves the live app at https://routify-ap99.onrender.com with DocumentRoot locked strictly to) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 509.50 Td (public/.") Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 216.00 520.00 271.00 re B Q
+BT /F2 8.30 Tf 0.012 0.412 0.631 rg 57.00 471.50 Td (1. SUPABASE POSTGRESQL -- SRC/CONFIG/DATABASE.PHP) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 459.50 Td (- Connects via PDO pdo_pgsql with sslmode=require, ATTR_EMULATE_PREPARES => false \(SQL injection) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 446.90 Td (  protection\), and Asia/Manila timezone.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 432.10 Td (- Provides Database::transaction\(\) so multi-table writes \(like tracking updates + trip status +) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 419.50 Td (  revisions\) commit or roll back cleanly together.) Tj ET
+BT /F2 8.30 Tf 0.012 0.412 0.631 rg 57.00 399.70 Td (2. SUPABASE REALTIME -- PUBLIC/ASSETS/JS/REALTIME.JS) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 387.70 Td (- Fetches supabase_url and supabase_publishable_key from GET /api/v1/public/config \(never hardcodes) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 375.10 Td (  secrets\).) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 360.30 Td (- Subscribes to postgres_changes on public.public_tracking_feed and updates the UI status pill \("Live) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 347.70 Td (  Realtime"\) and live trip list automatically.) Tj ET
+BT /F2 8.30 Tf 0.012 0.412 0.631 rg 57.00 327.90 Td (3. LEAFLET + MAPTILER / OPENSTREETMAP -- PUBLIC/ASSETS/JS/CORRIDOR-MAP.JS) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 315.90 Td (- Renders the 11 official checkpoints \(Mati to Davao\) using MapTiler tiles configured via) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 303.30 Td (  MAPTILER_API_KEY.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 288.50 Td (- Includes automatic tile-error fallback to OpenStreetMap tiles so the map always loads cleanly.) Tj ET
+BT /F2 8.30 Tf 0.012 0.412 0.631 rg 57.00 268.70 Td (4. RENDER CLOUD DEPLOYMENT -- DOCKERFILE) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 256.70 Td (- Builds PHP 8.3 + Apache + pdo_pgsql + mod_rewrite; points DocumentRoot strictly to) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 244.10 Td (  /var/www/html/public so src/, database/, and scripts/ are never publicly accessible.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 229.30 Td (- Binds dynamically to Render's $PORT and runs live at https://routify-ap99.onrender.com.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Rubric #5: Auth, Sessions, Cookies & Integrations \(ITPE 130\)  |  Page 4 of 5) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 15 0 R >>
+endobj
+15 0 obj
+<< /Length 6113 >>
+stream
+BT /F2 12.40 Tf 0.118 0.227 0.373 rg 46.00 732.00 Td (5. Live Chrome DevTools Proof \(Do This On Screen!\)) Tj ET
+q 0.820 0.980 0.900 rg 422.40 728.50 143.60 14.50 re f Q
+BT /F2 7.90 Tf 0.020 0.470 0.340 rg 429.40 732.80 Td (SECURES ALL 10 BONUS PTS) Tj ET
+q 0.118 0.227 0.373 rg 46.00 725.00 520.00 1.40 re f Q
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.70 w 46.00 556.70 520.00 162.30 re B Q
+BT /F2 8.30 Tf 0.012 0.412 0.631 rg 57.00 703.50 Td (EXACT 4-STEP LIVE PROOF TO PERFORM FOR THE INSTRUCTOR) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 691.50 Td (- Step 1 \(Sign In\): Open https://routify-ap99.onrender.com/login.html, enter routifyadmin + password,) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 678.90 Td (  CHECK "Remember my username", and click Sign In.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 664.10 Td (- Step 2 \(Show BOTH Cookies\): Press F12 \(Chrome DevTools\) -> click Application tab -> expand Cookies ->) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 651.50 Td (  click your site URL. Point to BOTH rows: DMBTS_SESSID \(HttpOnly, SameSite=Lax, Secure\) AND) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 638.90 Td (  routify_remember_user \(Value = routifyadmin, 30-day expiry, HttpOnly\).) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 624.10 Td (- Step 3 \(Show Session Destruction\): Click Logout in Routify -> click Refresh in DevTools Cookies. Point) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 611.50 Td (  out that DMBTS_SESSID is gone/cleared \(session_destroy\(\) worked!\), while routify_remember_user remains) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 598.90 Td (  and automatically pre-fills "routifyadmin" on login.html.) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 584.10 Td (- Step 4 \(Show Protected Route Blocked\): Open https://routify-ap99.onrender.com/api/v1/admin/buses in) Tj ET
+BT /F1 9.20 Tf 0.118 0.161 0.231 rg 61.00 571.50 Td (  the browser after logout -> returns 401 Unauthorized, proving the session is truly destroyed.) Tj ET
+BT /F2 12.40 Tf 0.118 0.227 0.373 rg 46.00 534.20 Td (Closing Script & Quick Panel Q&A) Tj ET
+q 0.118 0.227 0.373 rg 46.00 527.20 520.00 1.40 re f Q
+q 0.925 0.992 0.961 rg 0.655 0.953 0.816 RG 0.70 w 46.00 437.20 520.00 84.00 re B Q
+q 0.020 0.588 0.412 rg 46.00 437.20 4.00 84.00 re f Q
+BT /F2 8.20 Tf 0.016 0.471 0.341 rg 59.00 505.20 Td (READ ALOUD -- CLOSING SUMMARY) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 491.70 Td ("To summarize: Routify protects staff access using bcrypt password hashing, 5-attempt lockout,) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 478.20 Td (hardened PHP Sessions \(DMBTS_SESSID with 30-minute idle and 8-hour absolute expiry\), and an) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 464.70 Td (HttpOnly PHP preference cookie \(routify_remember_user\) -- all connected to live Supabase) Tj ET
+BT /F1 9.70 Tf 0.060 0.090 0.160 rg 59.00 451.20 Td (PostgreSQL, Supabase Realtime, MapTiler/OpenStreetMap, and Render Cloud Hosting. Thank you!") Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 46.00 407.70 200.00 21.00 re B Q
+BT /F2 8.50 Tf 1.000 1.000 1.000 rg 52.00 414.70 Td (Likely Panel Question) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 246.00 407.70 320.00 21.00 re B Q
+BT /F2 8.50 Tf 1.000 1.000 1.000 rg 252.00 414.70 Td (Short, Confident Answer) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 46.00 362.80 200.00 44.90 re B Q
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 394.00 Td (1. Why are both cookies marked) Tj ET
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 382.70 Td (HttpOnly?) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 246.00 362.80 320.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 394.00 Td (HttpOnly prevents JavaScript \(document.cookie\) from reading the) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 382.70 Td (cookies, protecting them against XSS attacks. PHP reads them safely) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 371.40 Td (on the server.) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 46.00 329.20 200.00 33.60 re B Q
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 349.10 Td (2. Does routify_remember_user store the) Tj ET
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 337.80 Td (password?) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 246.00 329.20 320.00 33.60 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 349.10 Td (No. RememberedUserCookie.php only stores the username string and) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 337.80 Td (validates it with a strict regex -- never a password or session ID.) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 46.00 284.30 200.00 44.90 re B Q
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 315.50 Td (3. How do you stop session fixation and) Tj ET
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 304.20 Td (CSRF?) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 246.00 284.30 320.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 315.50 Td (SessionManager calls session_regenerate_id\(true\) on login and) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 304.20 Td (password change, and validates X-CSRF-Token on all write requests) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 292.90 Td (with hash_equals\(\).) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 46.00 239.40 200.00 44.90 re B Q
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 270.60 Td (4. Why is it safe to put the Supabase) Tj ET
+BT /F2 8.50 Tf 0.060 0.090 0.160 rg 52.00 259.30 Td (publishable key in the browser?) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 246.00 239.40 320.00 44.90 re B Q
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 270.60 Td (Because Row Level Security \(RLS\) restricts that key to SELECT-only on) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 259.30 Td (public_tracking_feed. All writes must pass through our authenticated) Tj ET
+BT /F1 8.50 Tf 0.060 0.090 0.160 rg 252.00 248.00 Td (PHP REST API.) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Rubric #5: Auth, Sessions, Cookies & Integrations \(ITPE 130\)  |  Page 5 of 5) Tj ET
+endstream
+endobj
+xref
+0 16
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000144 00000 n 
+0000000241 00000 n 
+0000000343 00000 n 
+0000000438 00000 n 
+0000000584 00000 n 
+0000005874 00000 n 
+0000006020 00000 n 
+0000011121 00000 n 
+0000011269 00000 n 
+0000018094 00000 n 
+0000018242 00000 n 
+0000023097 00000 n 
+0000023245 00000 n 
+trailer
+<< /Size 16 /Root 1 0 R >>
+startxref
+29410
+%%EOF

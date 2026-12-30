@@ -1,0 +1,232 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 6 0 R 8 0 R 10 0 R ] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 5468 >>
+stream
+q 0.118 0.227 0.373 rg 46.00 672.00 520.00 74.00 re f Q
+q 0.055 0.647 0.914 rg 46.00 672.00 520.00 4.00 re f Q
+BT /F2 8.30 Tf 0.490 0.830 0.990 rg 62.00 727.00 Td (ITPE 130  |  REST API DEFENSE GUIDE  |  GET, POST, PUT, DELETE) Tj ET
+BT /F2 16.50 Tf 1.000 1.000 1.000 rg 62.00 706.00 Td (Postman + PHP REST API + Live Supabase Demo) Tj ET
+BT /F1 9.50 Tf 0.890 0.910 0.940 rg 62.00 688.00 Td (Routify -- Davao-Mati Bus Tracking & Dispatch Management System) Tj ET
+BT /F2 12.20 Tf 0.118 0.227 0.373 rg 46.00 645.00 Td (1. The Right Way for Your Rubric: Postman -> PHP REST API -> Live Supabase) Tj ET
+q 0.118 0.227 0.373 rg 46.00 638.00 520.00 1.40 re f Q
+q 0.937 0.965 1.000 rg 0.749 0.859 0.996 RG 0.70 w 46.00 528.50 520.00 102.50 re B Q
+q 0.145 0.388 0.922 rg 46.00 528.50 4.00 102.50 re f Q
+BT /F2 8.30 Tf 0.114 0.306 0.847 rg 59.00 614.50 Td (LIVE DEFENSE SETUP \(SIDE-BY-SIDE SCREEN\)) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 600.50 Td (The rubric asks for "Development of functional APIs using appropriate HTTP methods \(GET, POST,) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 587.10 Td (PUT, DELETE\)." Your own PHP REST API \(https://routify-ap99.onrender.com/api/v1/...\) is already) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 573.70 Td (connected directly to your live Supabase PostgreSQL database \(iuwrdtisexucbxmebepa\) via pdo_pgsql.) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 555.80 Td (HOW TO DEMO: Open Postman on one half of your screen and Supabase Dashboard -> Table Editor ->) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 542.40 Td (buses on the other half so the panel watches every POST, PUT, and DELETE update Supabase live!) Tj ET
+q 0.988 0.992 0.996 rg 0.796 0.835 0.882 RG 0.70 w 46.00 330.50 520.00 189.00 re B Q
+q 0.063 0.725 0.506 rg 57.00 497.50 48.00 14.00 re f Q
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 64.00 501.50 Td (POST) Tj ET
+BT /F2 10.50 Tf 0.118 0.227 0.373 rg 113.00 501.00 Td (Step 1: Login \(Get Session Cookie & CSRF Token\)) Tj ET
+q 0.918 0.937 0.961 rg 57.00 478.00 498.00 14.50 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 63.00 482.00 Td (https://routify-ap99.onrender.com/api/v1/auth/login) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 465.50 Td (HEADERS:) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 454.00 Td (Content-Type: application/json) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 438.50 Td (BODY \(RAW -> JSON\):) Tj ET
+q 0.945 0.961 0.976 rg 0.796 0.835 0.882 RG 0.50 w 57.00 382.20 498.00 52.80 re B Q
+q 0.200 0.255 0.333 rg 57.00 382.20 2.50 52.80 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 424.50 Td ({) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 413.30 Td (  "identifier": "routifyadmin",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 402.10 Td (  "password": "YOUR_ADMIN_PASSWORD") Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 390.90 Td (}) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 369.70 Td (> Expected Response: 200 OK. Postman automatically stores the PHP session cookie \(DMBTS_SESSID\).) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 354.80 Td (> Action: Copy the "csrf_token" value from data.csrf_token -- paste it as X-CSRF-Token on all write) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 342.40 Td (  requests below.) Tj ET
+q 0.988 0.992 0.996 rg 0.796 0.835 0.882 RG 0.70 w 46.00 63.80 520.00 258.20 re B Q
+q 0.063 0.725 0.506 rg 57.00 300.00 48.00 14.00 re f Q
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 64.00 304.00 Td (POST) Tj ET
+BT /F2 10.50 Tf 0.118 0.227 0.373 rg 113.00 303.50 Td (Step 2: Create a Bus \(POST\) -> Watch It Appear in Supabase!) Tj ET
+q 0.918 0.937 0.961 rg 57.00 280.50 498.00 14.50 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 63.00 284.50 Td (https://routify-ap99.onrender.com/api/v1/admin/buses) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 268.00 Td (HEADERS:) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 256.50 Td (Content-Type: application/json) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 244.50 Td (X-CSRF-Token: <paste csrf_token from Step 1>) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 229.00 Td (BODY \(RAW -> JSON\):) Tj ET
+q 0.945 0.961 0.976 rg 0.796 0.835 0.882 RG 0.50 w 57.00 127.90 498.00 97.60 re B Q
+q 0.200 0.255 0.333 rg 57.00 127.90 2.50 97.60 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 215.00 Td ({) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 203.80 Td (  "bus_number": "DM-DEMO-99",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 192.60 Td (  "plate_number": "KAC-9999",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 181.40 Td (  "bus_type": "ac",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 170.20 Td (  "seat_capacity": 45,) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 159.00 Td (  "status": "active",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 147.80 Td (  "notes": "Live Supabase demo") Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 136.60 Td (}) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 115.40 Td (> Expected Response: 201 Created. Copy the returned UUID from data.id \(used as <BUS_ID> in Steps 3, 4,) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 103.00 Td (  and 5\).) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 88.10 Td (> Supabase Proof: Click Refresh in Supabase -> Table Editor -> buses. Row DM-DEMO-99 appears) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 75.70 Td (  immediately!) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Postman & Supabase API Demo Guide \(ITPE 130\)  |  Page 1 of 3) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 9 0 R >>
+endobj
+9 0 obj
+<< /Length 4424 >>
+stream
+BT /F2 12.20 Tf 0.118 0.227 0.373 rg 46.00 732.00 Td (1. Live CRUD Steps Continued \(GET, PUT, DELETE\)) Tj ET
+q 0.118 0.227 0.373 rg 46.00 725.00 520.00 1.40 re f Q
+q 0.988 0.992 0.996 rg 0.796 0.835 0.882 RG 0.70 w 46.00 624.80 520.00 93.20 re B Q
+q 0.055 0.647 0.914 rg 57.00 696.00 48.00 14.00 re f Q
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 64.00 700.00 Td (GET) Tj ET
+BT /F2 10.50 Tf 0.118 0.227 0.373 rg 113.00 699.50 Td (Step 3: Read the Bus Back \(GET\)) Tj ET
+q 0.918 0.937 0.961 rg 57.00 676.50 498.00 14.50 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 63.00 680.50 Td (https://routify-ap99.onrender.com/api/v1/admin/buses/<BUS_ID>) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 664.00 Td (> Expected Response: 200 OK -- reads the exact DM-DEMO-99 row straight from Supabase PostgreSQL.) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 649.10 Td (> Optional: Also run GET https://routify-ap99.onrender.com/api/v1/public/routes \(no login needed\) to) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 636.70 Td (  show the read-only public API.) Tj ET
+q 0.988 0.992 0.996 rg 0.796 0.835 0.882 RG 0.70 w 46.00 370.50 520.00 245.80 re B Q
+q 0.961 0.620 0.043 rg 57.00 594.30 48.00 14.00 re f Q
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 64.00 598.30 Td (PUT) Tj ET
+BT /F2 10.50 Tf 0.118 0.227 0.373 rg 113.00 597.80 Td (Step 4: Update the Bus \(PUT\) -> Watch It Change in Supabase!) Tj ET
+q 0.918 0.937 0.961 rg 57.00 574.80 498.00 14.50 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 63.00 578.80 Td (https://routify-ap99.onrender.com/api/v1/admin/buses/<BUS_ID>) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 562.30 Td (HEADERS:) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 550.80 Td (Content-Type: application/json) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 538.80 Td (X-CSRF-Token: <paste csrf_token from Step 1>) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 523.30 Td (BODY \(RAW -> JSON\):) Tj ET
+q 0.945 0.961 0.976 rg 0.796 0.835 0.882 RG 0.50 w 57.00 422.20 498.00 97.60 re B Q
+q 0.200 0.255 0.333 rg 57.00 422.20 2.50 97.60 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 509.30 Td ({) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 498.10 Td (  "bus_number": "DM-DEMO-99",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 486.90 Td (  "plate_number": "KAC-9999",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 475.70 Td (  "bus_type": "non_ac",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 464.50 Td (  "seat_capacity": 50,) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 453.30 Td (  "status": "maintenance",) Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 442.10 Td (  "notes": "Updated via Postman PUT") Tj ET
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 65.00 430.90 Td (}) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 409.70 Td (> Expected Response: 200 OK \("Bus updated successfully."\).) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 394.80 Td (> Supabase Proof: Click Refresh in Supabase -> buses table. bus_type, seat_capacity, and status update) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 382.40 Td (  live!) Tj ET
+q 0.988 0.992 0.996 rg 0.796 0.835 0.882 RG 0.70 w 46.00 224.90 520.00 137.10 re B Q
+q 0.937 0.267 0.267 rg 57.00 340.00 48.00 14.00 re f Q
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 64.00 344.00 Td (DELETE) Tj ET
+BT /F2 10.50 Tf 0.118 0.227 0.373 rg 113.00 343.50 Td (Step 5: Delete the Demo Bus \(DELETE\) -> Watch It Disappear!) Tj ET
+q 0.918 0.937 0.961 rg 57.00 320.50 498.00 14.50 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 63.00 324.50 Td (https://routify-ap99.onrender.com/api/v1/admin/buses/<BUS_ID>) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 308.00 Td (HEADERS:) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 296.50 Td (X-CSRF-Token: <paste csrf_token from Step 1>) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 281.00 Td (> Expected Response: 200 OK \("Bus deleted."\). Leaves your live database clean after the presentation.) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 266.10 Td (> Supabase Proof: Click Refresh in Supabase -> buses table -- row DM-DEMO-99 is gone!) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 251.20 Td (> Bonus Proof: Open Supabase -> activity_logs table. Every POST, PUT, and DELETE you just ran is) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 238.80 Td (  automatically audited there!) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Postman & Supabase API Demo Guide \(ITPE 130\)  |  Page 2 of 3) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents 11 0 R >>
+endobj
+11 0 obj
+<< /Length 6532 >>
+stream
+BT /F2 12.20 Tf 0.118 0.227 0.373 rg 46.00 732.00 Td (2. Bonus: Calling Supabase Direct REST Endpoint \(Read-Only + Security Proof\)) Tj ET
+q 0.118 0.227 0.373 rg 46.00 725.00 520.00 1.40 re f Q
+q 0.988 0.992 0.996 rg 0.796 0.835 0.882 RG 0.70 w 46.00 611.10 520.00 106.90 re B Q
+q 0.055 0.647 0.914 rg 57.00 696.00 48.00 14.00 re f Q
+BT /F2 8.30 Tf 1.000 1.000 1.000 rg 64.00 700.00 Td (GET) Tj ET
+BT /F2 10.50 Tf 0.118 0.227 0.373 rg 113.00 699.50 Td (A. Public GET Directly to Supabase \(Allowed -- 200 OK\)) Tj ET
+q 0.918 0.937 0.961 rg 57.00 676.50 498.00 14.50 re f Q
+BT /F3 8.30 Tf 0.060 0.090 0.160 rg 63.00 680.50 Td (https://iuwrdtisexucbxmebepa.supabase.co/rest/v1/public_tracking_feed?select=*) Tj ET
+BT /F2 8.00 Tf 0.012 0.412 0.631 rg 57.00 664.00 Td (HEADERS:) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 652.50 Td (apikey: sb_publishable_g6kd84X6HQrYC8LGf6CF7Q_mut4R1oL) Tj ET
+BT /F3 8.20 Tf 0.118 0.161 0.231 rg 65.00 640.50 Td (Authorization: Bearer sb_publishable_g6kd84X6HQrYC8LGf6CF7Q_mut4R1oL) Tj ET
+BT /F1 9.20 Tf 0.060 0.090 0.160 rg 59.00 625.00 Td (> Expected Response: 200 OK -- returns the live public commuter tracking feed directly from Supabase.) Tj ET
+q 1.000 0.984 0.922 rg 0.992 0.902 0.541 RG 0.70 w 46.00 455.40 520.00 147.20 re B Q
+q 0.851 0.467 0.024 rg 46.00 455.40 4.00 147.20 re f Q
+BT /F2 8.30 Tf 0.706 0.325 0.035 rg 59.00 586.10 Td (B. DIRECT POST / PUT / DELETE TO SUPABASE \(INTENTIONALLY BLOCKED!\)) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 572.10 Td (If you send POST https://iuwrdtisexucbxmebepa.supabase.co/rest/v1/buses with the publishable key,) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 558.70 Td (Supabase blocks it \(401 / 403 / RLS denial\).) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 540.80 Td (WHY? \(Strong Talking Point for Your Panel\): In 002_configure_rls_and_realtime.sql, we enabled Row) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 527.40 Td (Level Security \(RLS\) on all 18 tables so the public Supabase key can ONLY read) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 514.00 Td (public_tracking_feed.) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 496.10 Td (All POST, PUT, PATCH, and DELETE writes are forced through our PHP REST API) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 482.70 Td (\(https://routify-ap99.onrender.com/api/v1/...\), so nobody can bypass our PHP Session) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 469.30 Td (authentication, CSRF token checks, State Pattern validation, or Admin Audit Logs!) Tj ET
+BT /F2 12.20 Tf 0.118 0.227 0.373 rg 46.00 432.40 Td (Appropriate Error Responses Checklist \(Rubric Bonus\)) Tj ET
+q 0.118 0.227 0.373 rg 46.00 425.40 520.00 1.40 re f Q
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 46.00 397.40 225.00 21.00 re B Q
+BT /F2 8.60 Tf 1.000 1.000 1.000 rg 52.00 404.40 Td (Test Action in Postman) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 271.00 397.40 85.00 21.00 re B Q
+BT /F2 8.60 Tf 1.000 1.000 1.000 rg 277.00 404.40 Td (HTTP Status) Tj ET
+q 0.118 0.227 0.373 rg 0.118 0.227 0.373 RG 0.50 w 356.00 397.40 210.00 21.00 re B Q
+BT /F2 8.60 Tf 1.000 1.000 1.000 rg 362.00 404.40 Td (What It Proves to the Panel) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 46.00 363.60 225.00 33.80 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 383.70 Td (GET /admin/buses/<DELETED_ID> after Step 5) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 271.00 363.60 85.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 277.00 383.70 Td (404 Not Found) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 356.00 363.60 210.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 383.70 Td (Record was truly deleted and missing IDs) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 372.30 Td (return proper 404 JSON.) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 46.00 329.80 225.00 33.80 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 349.90 Td (POST /admin/buses with empty JSON {} \(with) Tj ET
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 338.50 Td (CSRF\)) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 271.00 329.80 85.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 277.00 349.90 Td (422 Unprocessable) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 356.00 329.80 210.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 349.90 Td (Server-side validation catches missing) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 338.50 Td (required fields clearly.) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 46.00 296.00 225.00 33.80 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 316.10 Td (POST /admin/buses WITHOUT X-CSRF-Token) Tj ET
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 304.70 Td (header) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 271.00 296.00 85.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 277.00 316.10 Td (403 Forbidden) Tj ET
+q 1.000 1.000 1.000 rg 0.796 0.835 0.882 RG 0.50 w 356.00 296.00 210.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 316.10 Td (CSRF middleware blocks unauthorized write) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 304.70 Td (requests.) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 46.00 262.20 225.00 33.80 re B Q
+BT /F2 8.60 Tf 0.060 0.090 0.160 rg 52.00 282.30 Td (POST /auth/logout, then GET /admin/buses) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 271.00 262.20 85.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 277.00 282.30 Td (401 Unauthorized) Tj ET
+q 0.973 0.980 0.988 rg 0.796 0.835 0.882 RG 0.50 w 356.00 262.20 210.00 33.80 re B Q
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 282.30 Td (PHP Session authentication protects all) Tj ET
+BT /F1 8.60 Tf 0.060 0.090 0.160 rg 362.00 270.90 Td (Admin endpoints.) Tj ET
+q 0.925 0.992 0.961 rg 0.655 0.953 0.816 RG 0.70 w 46.00 181.00 520.00 71.20 re B Q
+q 0.020 0.588 0.412 rg 46.00 181.00 4.00 71.20 re f Q
+BT /F2 8.30 Tf 0.016 0.471 0.341 rg 59.00 235.70 Td (DEFENSE SUMMARY \(WHAT TO REMEMBER\)) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 221.70 Td (Demo GET, POST, PUT, and DELETE using https://routify-ap99.onrender.com/api/v1/admin/buses in) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 208.30 Td (Postman while showing the live buses table \(and activity_logs\) in Supabase updating in real time) Tj ET
+BT /F1 9.60 Tf 0.060 0.090 0.160 rg 59.00 194.90 Td (on screen!) Tj ET
+BT /F1 8.0 Tf 0.40 0.45 0.52 rg 46.00 24.0 Td (Routify -- Postman & Supabase API Demo Guide \(ITPE 130\)  |  Page 3 of 3) Tj ET
+endstream
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000130 00000 n 
+0000000227 00000 n 
+0000000329 00000 n 
+0000000424 00000 n 
+0000000570 00000 n 
+0000006089 00000 n 
+0000006235 00000 n 
+0000010710 00000 n 
+0000010858 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+17442
+%%EOF
