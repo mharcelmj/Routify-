@@ -105,6 +105,21 @@ final class ActivityLogRepository
         return (int) $stmt->fetchColumn();
     }
 
+    /** Counts timekeeper sign-ups (password or Google) from one address in the last $minutes minutes. */
+    public function countRecentSignups(string $ipAddress, int $minutes): int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT COUNT(*)
+             FROM public.activity_logs
+             WHERE action IN ('auth.timekeeper_registered', 'auth.google_timekeeper_registered')
+               AND ip_address = :ip
+               AND created_at > NOW() - (CAST(:minutes AS INTEGER) * INTERVAL '1 minute')"
+        );
+        $stmt->execute([':ip' => $ipAddress, ':minutes' => $minutes]);
+
+        return (int) $stmt->fetchColumn();
+    }
+
     public function list(array $filters, int $limit, int $offset): array
     {
         $where = ['1=1'];

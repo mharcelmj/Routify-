@@ -225,6 +225,11 @@ final class Validator
             return '';
         }
 
+        if (str_contains($raw, "\0")) {
+            $this->addError($field, "The {$field} field contains an unsupported character.");
+            return '';
+        }
+
         $len = strlen($raw);
         if ($len < $minLen) {
             $this->addError($field, "The {$field} field must be at least {$minLen} characters.");

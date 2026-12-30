@@ -4,16 +4,61 @@ declare(strict_types=1);
 
 namespace App\Repositories;
 
+use App\Config\Database;
 use App\Core\PgHelper;
 use PDO;
+use RuntimeException;
 
 /**
  * Data access layer for public.users (Admin and Timekeeper accounts).
  */
 final class UserRepository
 {
+    private static bool $schemaReady = false;
+
     public function __construct(private readonly PDO $db)
     {
+    }
+
+    /** Connection with the sign-up columns guaranteed to exist. */
+    private function db(): PDO
+    {
+        $this->ensureSchema();
+        return $this->db;
+    }
+
+    /**
+     * Applies migrations 004 and 005 on first use if they were never run, so a missed
+     * migration cannot lock every staff member out (same approach as TimetableRepository).
+     */
+    private function ensureSchema(): void
+    {
+        if (self::$schemaReady) {
+            return;
+        }
+
+        $exists = $this->db->query(
+            "SELECT EXISTS (
+                SELECT 1 FROM pg_attribute
+                WHERE attrelid = 'public.users'::regclass AND attname = 'email_unverified' AND NOT attisdropped
+            )"
+        )->fetchColumn();
+
+        if (!PgHelper::toBool($exists)) {
+            Database::transaction(function (): void {
+                // Only one request applies the migrations; the others wait, then find nothing to do.
+                $this->db->exec("SELECT pg_advisory_xact_lock(hashtext('routify.users_schema'))");
+                foreach (['004_timekeeper_registration_approval.sql', '005_signup_email_verification.sql'] as $file) {
+                    $sql = file_get_contents(dirname(__DIR__, 2) . '/database/migrations/' . $file);
+                    if ($sql === false) {
+                        throw new RuntimeException("Missing database migration: {$file}");
+                    }
+                    $this->db->exec($sql);
+                }
+            });
+        }
+
+        self::$schemaReady = true;
     }
 
     /**
@@ -33,6 +78,7 @@ final class UserRepository
                 u.role,
                 u.is_active,
                 u.approval_status,
+                u.email_unverified,
                 u.requested_terminal_id,
                 u.reviewed_by,
                 u.reviewed_at,
@@ -59,7 +105,7 @@ final class UserRepository
             LIMIT 1
         SQL;
 
-        $stmt = $this->db->prepare($sql);
+        $stmt = $this->db()->prepare($sql);
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
 
@@ -87,6 +133,7 @@ final class UserRepository
                 u.role,
                 u.is_active,
                 u.approval_status,
+                u.email_unverified,
                 u.requested_terminal_id,
                 u.reviewed_by,
                 u.reviewed_at,
@@ -114,7 +161,7 @@ final class UserRepository
             LIMIT 1
         SQL;
 
-        $stmt = $this->db->prepare($sql);
+        $stmt = $this->db()->prepare($sql);
         $stmt->execute([
             ':identifier_u' => $identifier,
             ':identifier_e' => $identifier,
@@ -145,6 +192,7 @@ final class UserRepository
                 u.role,
                 u.is_active,
                 u.approval_status,
+                u.email_unverified,
                 u.requested_terminal_id,
                 u.reviewed_by,
                 u.reviewed_at,
@@ -171,7 +219,7 @@ final class UserRepository
             LIMIT 1
         SQL;
 
-        $stmt = $this->db->prepare($sql);
+        $stmt = $this->db()->prepare($sql);
         $stmt->execute([':email' => $email]);
         $row = $stmt->fetch();
 
@@ -182,22 +230,89 @@ final class UserRepository
         return $this->hydrateUser($row, false);
     }
 
-    public function usernameExists(string $username): bool
+    public function usernameExists(string $username, ?string $exceptUserId = null): bool
     {
-        $stmt = $this->db->prepare(
-            'SELECT 1 FROM public.users WHERE LOWER(TRIM(username)) = LOWER(TRIM(:username)) LIMIT 1'
+        $stmt = $this->db()->prepare(
+            'SELECT 1 FROM public.users
+             WHERE LOWER(TRIM(username)) = LOWER(TRIM(:username))
+               AND id IS DISTINCT FROM CAST(:except_id AS UUID)
+             LIMIT 1'
         );
-        $stmt->execute([':username' => $username]);
+        $stmt->execute([':username' => $username, ':except_id' => $exceptUserId]);
         return $stmt->fetchColumn() !== false;
     }
 
-    public function emailExists(string $email): bool
+    /** Serializes self-registrations so the sign-up limits cannot be passed by parallel requests. */
+    public function lockSignups(): void
     {
-        $stmt = $this->db->prepare(
-            'SELECT 1 FROM public.users WHERE LOWER(TRIM(email)) = LOWER(TRIM(:email)) LIMIT 1'
+        $this->db()->exec("SELECT pg_advisory_xact_lock(hashtext('routify.signup'))");
+    }
+
+    public function countPendingTimekeepers(): int
+    {
+        return (int) $this->db()->query(
+            "SELECT COUNT(*) FROM public.users WHERE role = 'timekeeper' AND approval_status = 'pending'"
+        )->fetchColumn();
+    }
+
+    /**
+     * Replaces an unproven sign-up (never approved, email never verified) with a new request for
+     * the same email. The old password stops working. Returns null if the row no longer qualifies.
+     *
+     * @param array{
+     *     full_name: string,
+     *     username: string,
+     *     password_hash: string,
+     *     requested_terminal_id: ?string,
+     *     email_unverified: bool
+     * } $data
+     * @return array<string, mixed>|null
+     */
+    public function replaceUnverifiedSignup(string $id, array $data): ?array
+    {
+        $sql = <<<'SQL'
+            UPDATE public.users
+            SET full_name = :full_name,
+                username = :username,
+                password_hash = :password_hash,
+                requested_terminal_id = :requested_terminal_id,
+                email_unverified = :email_unverified,
+                approval_status = 'pending',
+                is_active = false,
+                must_change_password = false,
+                reviewed_by = NULL,
+                reviewed_at = NULL
+            WHERE id = :id
+              AND role = 'timekeeper'
+              AND email_unverified = true
+              AND approval_status IN ('pending', 'rejected')
+            RETURNING id
+        SQL;
+
+        $stmt = $this->db()->prepare($sql);
+        $stmt->execute([
+            ':id' => $id,
+            ':full_name' => $data['full_name'],
+            ':username' => $data['username'],
+            ':password_hash' => $data['password_hash'],
+            ':requested_terminal_id' => $data['requested_terminal_id'],
+            ':email_unverified' => PgHelper::boolParam($data['email_unverified']),
+        ]);
+
+        return $stmt->fetchColumn() === false ? null : $this->findById($id);
+    }
+
+    /** Google proved who owns the email: discard the password chosen before that and clear the flag. */
+    public function claimVerifiedEmail(string $id, string $newPasswordHash): bool
+    {
+        $stmt = $this->db()->prepare(
+            'UPDATE public.users
+             SET password_hash = :password_hash, email_unverified = false, must_change_password = false
+             WHERE id = :id AND email_unverified = true'
         );
-        $stmt->execute([':email' => $email]);
-        return $stmt->fetchColumn() !== false;
+        $stmt->execute([':id' => $id, ':password_hash' => $newPasswordHash]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**
@@ -212,6 +327,7 @@ final class UserRepository
      *     is_active?: bool,
      *     approval_status?: string,
      *     requested_terminal_id?: ?string,
+     *     email_unverified?: bool,
      *     must_change_password?: bool
      * } $data
      * @return array<string, mixed>
@@ -228,6 +344,7 @@ final class UserRepository
                 is_active,
                 approval_status,
                 requested_terminal_id,
+                email_unverified,
                 must_change_password
             )
             VALUES (
@@ -239,12 +356,13 @@ final class UserRepository
                 :is_active,
                 :approval_status,
                 :requested_terminal_id,
+                :email_unverified,
                 :must_change_password
             )
             RETURNING id
         SQL;
 
-        $stmt = $this->db->prepare($sql);
+        $stmt = $this->db()->prepare($sql);
         $stmt->execute([
             ':full_name' => $data['full_name'],
             ':username' => $data['username'],
@@ -254,6 +372,7 @@ final class UserRepository
             ':is_active' => PgHelper::boolParam($data['is_active'] ?? true),
             ':approval_status' => $data['approval_status'] ?? 'approved',
             ':requested_terminal_id' => $data['requested_terminal_id'] ?? null,
+            ':email_unverified' => PgHelper::boolParam($data['email_unverified'] ?? false),
             ':must_change_password' => PgHelper::boolParam($data['must_change_password'] ?? false),
         ]);
 
@@ -284,7 +403,7 @@ final class UserRepository
             RETURNING id
         SQL;
 
-        $stmt = $this->db->prepare($sql);
+        $stmt = $this->db()->prepare($sql);
         $stmt->execute([
             ':id' => $id,
             ':full_name' => $data['full_name'],
@@ -302,7 +421,7 @@ final class UserRepository
 
     public function updateActiveStatus(string $id, bool $isActive): bool
     {
-        $stmt = $this->db->prepare('UPDATE public.users SET is_active = :is_active WHERE id = :id');
+        $stmt = $this->db()->prepare('UPDATE public.users SET is_active = :is_active WHERE id = :id');
         $stmt->execute([
             ':id' => $id,
             ':is_active' => PgHelper::boolParam($isActive),
@@ -326,7 +445,7 @@ final class UserRepository
             WHERE id = :id
         SQL;
 
-        $stmt = $this->db->prepare($sql);
+        $stmt = $this->db()->prepare($sql);
         $stmt->execute([
             ':id' => $id,
             ':approval_status' => $approvalStatus,
@@ -346,7 +465,7 @@ final class UserRepository
             WHERE id = :id
         SQL;
 
-        $stmt = $this->db->prepare($sql);
+        $stmt = $this->db()->prepare($sql);
         $stmt->execute([
             ':id' => $id,
             ':password_hash' => $passwordHash,
@@ -356,9 +475,17 @@ final class UserRepository
         return $stmt->rowCount() > 0;
     }
 
+    /** Admin password reset: the sign-up password is gone, so the unverified-email warning no longer applies. */
+    public function resetPasswordByAdmin(string $id, string $passwordHash, bool $mustChangePassword): void
+    {
+        $this->updatePassword($id, $passwordHash, $mustChangePassword);
+        $stmt = $this->db()->prepare('UPDATE public.users SET email_unverified = false WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+    }
+
     public function touchLastLogin(string $id): void
     {
-        $stmt = $this->db->prepare('UPDATE public.users SET last_login_at = NOW() WHERE id = :id');
+        $stmt = $this->db()->prepare('UPDATE public.users SET last_login_at = NOW() WHERE id = :id');
         $stmt->execute([':id' => $id]);
     }
 
@@ -416,7 +543,7 @@ final class UserRepository
             WHERE {$whereSql}
         SQL;
 
-        $countStmt = $this->db->prepare($countSql);
+        $countStmt = $this->db()->prepare($countSql);
         $countStmt->execute($params);
         $total = (int) $countStmt->fetchColumn();
 
@@ -429,6 +556,7 @@ final class UserRepository
                 u.role,
                 u.is_active,
                 u.approval_status,
+                u.email_unverified,
                 u.requested_terminal_id,
                 u.reviewed_by,
                 u.reviewed_at,
@@ -459,7 +587,7 @@ final class UserRepository
             LIMIT :limit OFFSET :offset
         SQL;
 
-        $listStmt = $this->db->prepare($listSql);
+        $listStmt = $this->db()->prepare($listSql);
         foreach ($params as $key => $value) {
             $listStmt->bindValue($key, $value);
         }
@@ -515,6 +643,7 @@ final class UserRepository
             'role' => (string) $row['role'],
             'is_active' => PgHelper::toBool($row['is_active']),
             'approval_status' => (string) ($row['approval_status'] ?? 'approved'),
+            'email_unverified' => PgHelper::toBool($row['email_unverified'] ?? false),
             'requested_terminal' => $requestedTerminal,
             'reviewed_by' => isset($row['reviewed_by']) && $row['reviewed_by'] !== null ? (string) $row['reviewed_by'] : null,
             'reviewed_at' => isset($row['reviewed_at']) && $row['reviewed_at'] !== null ? (string) $row['reviewed_at'] : null,

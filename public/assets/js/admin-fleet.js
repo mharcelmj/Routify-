@@ -1,8 +1,8 @@
 /**
  * Admin › Fleet & Network
  * Buses, Drivers, Terminals (incl. timekeeper assignment), Routes & ETAs
- * (segment minutes) and Timekeeper accounts. Timekeeper accounts are only
- * ever created by administrators here; there is no self-registration.
+ * (segment minutes) and Timekeeper accounts, including approving or declining
+ * self-registered timekeepers.
  */
 
 import {
@@ -26,6 +26,17 @@ const BUS_STATUS = {
 /** Statuses an admin can pick; older "maintenance" buses still display correctly. */
 const BUS_CHOICES = ['active', 'inactive'];
 const activeBadge = (on) => `<span class="rt-badge is-${on ? 'success' : 'neutral'}">${on ? 'Active' : 'Inactive'}</span>`;
+
+/** Every timekeeper, across all pages, so a long list never hides accounts. */
+async function fetchAllTimekeepers() {
+    const byId = new Map();
+    for (let page = 1, pages = 1; page <= pages; page += 1) {
+        const res = await apiRequest(`/admin/timekeepers?per_page=100&page=${page}`);
+        (res.data || []).forEach((k) => byId.set(k.id, k));
+        pages = res.meta?.total_pages || 1;
+    }
+    return [...byId.values()];
+}
 
 /** Strict Philippine format rules mirroring src/Core/Validator.php. */
 const FORMAT_PATTERNS = {
@@ -629,7 +640,7 @@ export function createFleetModule(ctx) {
         if (!t) return;
         let tks;
         try {
-            tks = (await apiRequest('/admin/timekeepers?per_page=100')).data || [];
+            tks = await fetchAllTimekeepers();
         } catch (err) {
             showToast(formatErrorDetails(err), 'danger');
             return;
@@ -953,7 +964,7 @@ export function createFleetModule(ctx) {
                         <span class="rt-avatar is-sm">${escapeHtml(initialsOf(k.full_name))}</span>
                         <div>
                             <div class="rt-cell-title">${escapeHtml(k.full_name)}</div>
-                            <div class="rt-cell-sub">@${escapeHtml(k.username)} · ${escapeHtml(k.email)}</div>
+                            <div class="rt-cell-sub">@${escapeHtml(k.username)} · ${escapeHtml(k.email)}${k.email_unverified ? ' · <span class="text-warning" title="Nobody has proven they own this email yet">unverified email</span>' : ''}</div>
                         </div>
                     </div>
                 </td>
@@ -996,7 +1007,7 @@ export function createFleetModule(ctx) {
     async function loadTimekeepers({ silent = false } = {}) {
         if (!silent) tkTable.setLoading();
         try {
-            const rows = (await apiRequest('/admin/timekeepers?per_page=100')).data || [];
+            const rows = await fetchAllTimekeepers();
             tkTable.setRows(rows);
             const pendingCount = rows.filter((k) => (k.approval_status || 'approved') === 'pending').length;
             const badge = document.getElementById('tk-pending-badge');
@@ -1031,6 +1042,7 @@ export function createFleetModule(ctx) {
                     <div class="rt-small rt-muted">${escapeHtml(k.email)}</div>
                     ${k.requested_terminal ? `<div class="rt-small mt-1"><i class="bi bi-pin-angle me-1"></i>Requested terminal: <strong>${escapeHtml(k.requested_terminal.name)}</strong>${requestedIsFree ? '' : ' <span class="text-warning">(currently assigned to someone else)</span>'}</div>` : ''}
                 </div>
+                ${k.email_unverified ? `<div class="alert alert-warning rt-small mb-3"><strong>Email not verified.</strong> Anyone could have typed this address. Confirm with ${escapeHtml(k.full_name)} in person or by phone that they sent this request. If they later sign in with Google using this email, the password chosen at sign-up stops working.</div>` : ''}
                 <div class="mb-3">
                     <label class="form-label" for="approve-tk-term">Assign terminal now <span class="rt-optional">(optional)</span></label>
                     <select id="approve-tk-term" name="terminal_id" class="form-select">

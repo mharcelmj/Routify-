@@ -19,6 +19,7 @@ final class SessionManager
     private const KEY_LAST_ACTIVITY = 'auth_last_activity';
     private const KEY_LAST_REGENERATED = 'auth_last_regenerated';
     private const KEY_CSRF_TOKEN = 'csrf_token';
+    private const KEY_CREDENTIAL = 'auth_credential';
 
     public static function start(): void
     {
@@ -77,6 +78,22 @@ final class SessionManager
             self::KEY_LAST_REGENERATED => $now,
             self::KEY_CSRF_TOKEN => self::generateToken(),
         ];
+    }
+
+    /** Remembers which password the account had, so replacing it ends the account's other sessions. */
+    public static function bindCredential(string $passwordHash): void
+    {
+        self::start();
+        $_SESSION[self::KEY_CREDENTIAL] = hash('sha256', $passwordHash);
+    }
+
+    public static function matchesCredential(string $passwordHash): bool
+    {
+        self::start();
+        $bound = $_SESSION[self::KEY_CREDENTIAL] ?? null;
+
+        // Sessions opened before this check existed carry no value; they expire on their own.
+        return !is_string($bound) || hash_equals($bound, hash('sha256', $passwordHash));
     }
 
     public static function regenerateOnPrivilegeChange(): void

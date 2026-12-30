@@ -109,7 +109,8 @@ final class TimekeeperController
         $fullName = $v->requiredPersonName($body, 'full_name', 2, 150);
         $username = $v->requiredUsername($body, 'username');
         $email = $v->requiredEmail($body, 'email');
-        $isActive = $v->optionalBool($body, 'is_active', true);
+        // Omitted means "leave as is", never "activate"
+        $isActive = array_key_exists('is_active', $body) ? $v->requiredBool($body, 'is_active') : null;
         $v->throwIfFailed();
 
         $timekeeper = $this->timekeeperService->update($actor, $id, [

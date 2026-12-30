@@ -131,13 +131,17 @@ final class TimekeeperService
      *     full_name: string,
      *     username: string,
      *     email: string,
-     *     is_active: bool
+     *     is_active: ?bool
      * } $payload
      * @return array<string, mixed>
      */
     public function update(AuthContext $actor, string $id, array $payload, ?string $ipAddress): array
     {
         $existing = $this->requireTimekeeperUser($id);
+        $payload['is_active'] ??= $existing['is_active'];
+        if ($payload['is_active'] && $existing['approval_status'] !== 'approved') {
+            throw HttpException::conflict('Approve this timekeeper registration first before activating the account.');
+        }
 
         return Database::transaction(function () use ($actor, $id, $existing, $payload, $ipAddress): array {
             $unassignedCount = 0;
@@ -236,8 +240,12 @@ final class TimekeeperService
     ): array {
         $existing = $this->requireTimekeeperUser($userId);
 
-        if (($existing['approval_status'] ?? 'approved') === 'approved' && $existing['is_active']) {
-            throw HttpException::conflict('This timekeeper account is already approved and active.');
+        if (($existing['approval_status'] ?? 'approved') === 'approved') {
+            throw HttpException::conflict(
+                $existing['is_active']
+                    ? 'This timekeeper account is already approved and active.'
+                    : 'This timekeeper account is already approved. Activate it instead.'
+            );
         }
 
         if ($terminalId !== null) {
@@ -452,7 +460,7 @@ final class TimekeeperService
         $hash = password_hash($newPassword, PASSWORD_DEFAULT);
 
         return Database::transaction(function () use ($actor, $userId, $user, $hash, $mustChangePassword, $ipAddress): array {
-            $this->users->updatePassword($userId, $hash, $mustChangePassword);
+            $this->users->resetPasswordByAdmin($userId, $hash, $mustChangePassword);
             $updated = $this->getById($userId);
 
             $this->activityLogs->record(

@@ -46,6 +46,9 @@ A **terminal/checkpoint-based** real-time provincial bus tracking and dispatch m
   - `anon` / `authenticated` have `SELECT`-only access strictly on `public.public_tracking_feed`, which is the **only** table in the `supabase_realtime` publication.
   - Custom PHP session authentication (`password_hash`/`password_verify`, session ID regeneration, idle & absolute expiry, `HttpOnly`/`SameSite` cookies) + `X-CSRF-Token` validation on all write requests.
   - Brute-force protection: 5 wrong passwords within 15 minutes lock that account for 15 minutes (an admin password reset unlocks it).
+  - **Timekeeper sign-up:** anyone can request a timekeeper account on the sign-in page (password or Google), but it stays locked until an admin approves it. Password sign-ups are marked **unverified email**, because nothing proves who typed the address. The first Google sign-in with that address proves it: the sign-up password and any session opened with it stop working. A declined request with an unverified email can be replaced by a new sign-up.
+  - **Sign-up limits:** 10 sign-ups an hour per network address and 50 requests waiting for approval at once (`AuthService::MAX_SIGNUPS_PER_ADDRESS`, `MAX_PENDING_SIGNUPS`). The address is the one PHP sees, so behind a hosting proxy many visitors can share one limit. Admins can always create accounts directly.
+  - Resetting or changing a password signs the account out everywhere else.
   - Optional **"Remember my username"** PHP cookie (`routify_remember_user`, 30 days, `HttpOnly`, username only, never the password) set by `AuthController::login` and read back by `GET /v1/auth/csrf`.
 
 ---
@@ -142,7 +145,10 @@ Shields commuter-facing endpoints from coordinating multiple internal repositori
 ├── database/
 │   ├── migrations/
 │   │   ├── 001_create_core_schema.sql
-│   │   └── 002_configure_rls_and_realtime.sql
+│   │   ├── 002_configure_rls_and_realtime.sql
+│   │   ├── 003_create_timetable_slots.sql              # Applied by the app on first use
+│   │   ├── 004_timekeeper_registration_approval.sql    # Applied by the app on first use
+│   │   └── 005_signup_email_verification.sql           # Applied by the app on first use
 │   └── seeds/
 │       └── 001_seed_initial_routes.sql
 ├── docs/
@@ -195,6 +201,8 @@ cd C:\xampp\htdocs\davao-mati-bus-tracking
 Copy-Item .env.example .env
 ```
 Edit `.env` with your Supabase Session Pooler credentials (`DB_HOST`, `DB_USER`, `DB_PASSWORD`). Never commit `.env`.
+
+**Database migrations:** on a new database, run `001` and `002` from `database/migrations/`, then `database/seeds/001_seed_initial_routes.sql`, in the Supabase SQL editor. The app applies `003`, `004` and `005` itself the first time it needs them; running them by hand is also safe.
 
 ### 3. Bootstrap an Initial Admin Account (CLI)
 ```powershell
